@@ -1,6 +1,6 @@
-# GPT-2 Logit Lens Backend
+# Logit Lens and Residual Patching Backend
 
-This backend runs pretrained GPT-2 small and shows next-token predictions from
+This backend runs pretrained GPT-2 small or Qwen3-0.6B-Base and shows next-token predictions from
 each transformer block. It can append at most **one new tokenizer token** to a
 prompt. A token can contain a space, part of a word, a whole word, or punctuation.
 
@@ -136,8 +136,8 @@ print(result["generated_text"])
 ```
 
 Reuse `engine` across calls to avoid loading the model again. `analyze` returns a
-JSON-safe Python dictionary; it does not write a file. Its defaults are also
-`max_new_tokens=1`, `model="gpt2"`, and `top_k=5`.
+JSON-safe Python dictionary; it does not write a file. Its defaults are `max_new_tokens=1` and `top_k=5`. Omitted `model` uses the
+loaded model; existing GPT-2 calls remain valid.
 
 ## 3. Input fields and validation
 
@@ -148,7 +148,7 @@ unknown fields cause an error. `prompt` is required.
 | --- | --- | --- | --- |
 | `prompt` | string | Required | Non-empty text, at most 100,000 Python characters. Spaces are preserved. It must encode to at least one token. |
 | `max_new_tokens` | integer | `1` | Either `0` or `1`. `0` analyzes the prompt without appending a token. `1` allows one new tokenizer token. Larger values are rejected, not truncated. |
-| `model` | string | `"gpt2"` | The only allowed model name. In the Python API, it must match the model loaded by the engine. |
+| `model` | string | `"gpt2"` | Also accepts `"Qwen/Qwen3-0.6B-Base"`. In the Python API, it must match the model loaded by the engine. |
 | `top_k` | integer | `5` | Number of candidates per result row, from `1` to `50`. It must also fit within the model vocabulary. |
 
 For JSON and Python calls, numeric settings must be integers. Booleans, floats,
@@ -162,7 +162,7 @@ input_token_count + max_new_tokens <= context_window
 ```
 
 The layer count and context window come from the loaded model configuration.
-For this checkpoint, they are 12 blocks and 1,024 token positions. The character
+For GPT-2, they are 12 blocks and 1,024 token positions. The character
 limit does not replace the token limit. The backend rejects an input that is too
 long; it does not truncate the prompt.
 
@@ -213,7 +213,7 @@ position is the terminal position.
 | `schema_version` | string | Output format version. Currently `"1.1"`. |
 | `request_id` | string | A new UUID string for this successful analysis. |
 | `status` | string | `"success"` for returned results. Errors are raised rather than returned in this object. |
-| `model` | string | Loaded public model name, currently `"gpt2"`. |
+| `model` | string | Loaded public model name. |
 | `method` | string | Analysis method, currently `"logit_lens"`. |
 | `is_mock` | boolean | `false`. This backend uses pretrained model weights. |
 | `input_text` | string | The original prompt, with its spaces preserved. |
@@ -301,10 +301,89 @@ Without ties, a reference in the top candidates has the same rank in both places
 
 The backend captures each block's raw output residual stream, before the model's
 final layer normalization. For each position, it applies the pretrained model's
-final layer normalization (`ln_f`) and vocabulary projection (`lm_head`), then a
+final normalization (`ln_f` for GPT-2, `model.norm` for Qwen3) and vocabulary projection (`lm_head`), then a
 full-vocabulary softmax. It does not apply `ln_f` twice to the last block.
 
 Greedy generation selects the largest native final-model logit. Intermediate
 block predictions and `top_k` do not control generation. The Logit Lens exposes
 how these intermediate states decode through the final projection; it does not
 by itself prove that the model uses an intermediate prediction as a decision.
+
+
+## 6. Qwen3 and activation patching
+
+`Qwen/Qwen3-0.6B-Base` uses revision
+`da87bfb608c14b7cf20ba1ce41287e8de496c0cd`. It has 28 blocks and a
+32,768-token context window. It uses the same CPU float32 loader and installed
+dependencies. No chat template or special tokens are added. `LogitLens` is the
+shared class; `GPT2LogitLens` remains an alias for existing callers.
+
+```bash
+python logit_lens.py --prompt "The capital of France is" --model Qwen/Qwen3-0.6B-Base --max-new-tokens 0 --output qwen-lens.json
+python logit_lens.py --request prepare_request.json --output prepare_output.json
+python logit_lens.py --request patching_request.json --output patching_output.json
+```
+
+`operation` selects `lens` (default), `prepare`, or `patch`. Prepare takes a
+model and two prompts. It returns the actual token lists and unpatched final
+next-token top1. Use these lists to select positions. Patch additionally requires
+`source_position` and `target_position`. Both are 0-based tokenizer positions.
+The prompts can have different lengths. Prepare has no session or server cache;
+patch recomputes both baselines. The Python API returns the same dictionaries:
+
+```python
+from logit_lens import LogitLens
+
+engine = LogitLens(model="Qwen/Qwen3-0.6B-Base")
+source = "The Eiffel Tower is in the city of"
+target = "Tiananmen Square is in the city of"
+prepared = engine.prepare(source_prompt=source, target_prompt=target)
+result = engine.patch(
+    source_prompt=source, target_prompt=target,
+    source_position=len(prepared["source"]["tokens"]) - 1,
+    target_position=len(prepared["target"]["tokens"]) - 1,
+)
+```
+
+For each block independently, patch replaces the target's selected **complete
+post-block residual vector**, before final normalization, with the source's
+vector at the same block. Later blocks run normally. Every row reads final-model
+logits at the **last target input position**. It is not the patched block's Logit
+Lens. Patches do not accumulate. No token is appended, and KV caching is disabled.
+The source runs once, the target baseline once, and the target once per block.
+Temporary hooks are removed even when a forward pass fails. The shared lock
+isolates lens, prepare, and patch calls.
+
+The original answer is the unpatched target's final top1 token. The expected
+answer is the unpatched source's final top1 token. These IDs stay fixed across
+all blocks. “Expected” is a label for this comparison, not a correctness label.
+Both probabilities use full-vocabulary softmax. They are not normalized as a
+pair and need not sum to one. They can both rise or both fall. When both answers
+have the same ID, `answers.same_token` is true and both curves coincide. A token
+can be part of a word; a top1 token need not be a complete place name.
+
+Patching a non-final position at the last block does not change the last-position
+prediction: no later attention block can move that change across positions.
+This is expected causal structure. The Eiffel Tower/Tiananmen example does not
+guarantee Paris/Beijing as top1 or any particular curve.
+
+### Prepare and patch fields
+
+`patching_interface.json` is the complete, plain-JSON field reference. It uses
+named object definitions, not a JSON Schema framework. `patching_request.json`
+and `patching_output.json` form a real CPU request/output pair.
+
+| Field | Meaning |
+| --- | --- |
+| `model`, `n_layers`, `method` | Model name, block count, and operation (`prepare` or `residual_patching`). |
+| `source`, `target` | Original `prompt`, ordered `tokens` (`position`, `token_id`, `text`), and unpatched final `top1`. Patch also includes the selected `position`. |
+| `top1` | Object with `token_id`, decoded `text`, and full-vocabulary `probability`. |
+| `answers` | Fixed `original` and `expected` token IDs/text plus `same_token`. Patch only. |
+| `baseline` | Unpatched target `top1`, `original_probability`, and `expected_probability`. Patch only. |
+| `results` | One object per block, ordered by 0-based `block_index`, with final `top1` and the two fixed-answer probabilities. Patch only. |
+| `compute_seconds` | Wall time inside the engine operation, including tokenization, forward passes and output construction. Excludes loading, lock waiting, JSON serialization and file I/O. |
+
+Prepare and patch JSON require `model`, `source_prompt`, and `target_prompt`.
+Patch also requires the two integer positions. Lens-only CLI flags are rejected
+for prepare/patch. Prompt size and context limits also apply to both operations.
+There is no HTTP service or frontend change.

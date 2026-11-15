@@ -1,0 +1,430 @@
+{
+  "model": "Qwen/Qwen3-0.6B-Base",
+  "n_layers": 28,
+  "method": "residual_patching",
+  "source": {
+    "prompt": "The Eiffel Tower is in the city of",
+    "tokens": [
+      {
+        "position": 0,
+        "token_id": 785,
+        "text": "The"
+      },
+      {
+        "position": 1,
+        "token_id": 468,
+        "text": " E"
+      },
+      {
+        "position": 2,
+        "token_id": 3092,
+        "text": "iff"
+      },
+      {
+        "position": 3,
+        "token_id": 301,
+        "text": "el"
+      },
+      {
+        "position": 4,
+        "token_id": 21938,
+        "text": " Tower"
+      },
+      {
+        "position": 5,
+        "token_id": 374,
+        "text": " is"
+      },
+      {
+        "position": 6,
+        "token_id": 304,
+        "text": " in"
+      },
+      {
+        "position": 7,
+        "token_id": 279,
+        "text": " the"
+      },
+      {
+        "position": 8,
+        "token_id": 3283,
+        "text": " city"
+      },
+      {
+        "position": 9,
+        "token_id": 315,
+        "text": " of"
+      }
+    ],
+    "position": 9,
+    "top1": {
+      "token_id": 12095,
+      "text": " Paris",
+      "probability": 0.632689893245697
+    }
+  },
+  "target": {
+    "prompt": "Tiananmen Square is in the city of",
+    "tokens": [
+      {
+        "position": 0,
+        "token_id": 51,
+        "text": "T"
+      },
+      {
+        "position": 1,
+        "token_id": 1103,
+        "text": "ian"
+      },
+      {
+        "position": 2,
+        "token_id": 276,
+        "text": "an"
+      },
+      {
+        "position": 3,
+        "token_id": 5676,
+        "text": "men"
+      },
+      {
+        "position": 4,
+        "token_id": 15619,
+        "text": " Square"
+      },
+      {
+        "position": 5,
+        "token_id": 374,
+        "text": " is"
+      },
+      {
+        "position": 6,
+        "token_id": 304,
+        "text": " in"
+      },
+      {
+        "position": 7,
+        "token_id": 279,
+        "text": " the"
+      },
+      {
+        "position": 8,
+        "token_id": 3283,
+        "text": " city"
+      },
+      {
+        "position": 9,
+        "token_id": 315,
+        "text": " of"
+      }
+    ],
+    "position": 9,
+    "top1": {
+      "token_id": 26549,
+      "text": " Beijing",
+      "probability": 0.501454770565033
+    }
+  },
+  "answers": {
+    "original": {
+      "token_id": 26549,
+      "text": " Beijing"
+    },
+    "expected": {
+      "token_id": 12095,
+      "text": " Paris"
+    },
+    "same_token": false
+  },
+  "baseline": {
+    "top1": {
+      "token_id": 26549,
+      "text": " Beijing",
+      "probability": 0.501454770565033
+    },
+    "original_probability": 0.501454770565033,
+    "expected_probability": 7.987899880390614e-05
+  },
+  "results": [
+    {
+      "block_index": 0,
+      "top1": {
+        "token_id": 26549,
+        "text": " Beijing",
+        "probability": 0.506818950176239
+      },
+      "original_probability": 0.506818950176239,
+      "expected_probability": 8.080835686996579e-05
+    },
+    {
+      "block_index": 1,
+      "top1": {
+        "token_id": 26549,
+        "text": " Beijing",
+        "probability": 0.5078554153442383
+      },
+      "original_probability": 0.5078554153442383,
+      "expected_probability": 8.146725303959101e-05
+    },
+    {
+      "block_index": 2,
+      "top1": {
+        "token_id": 26549,
+        "text": " Beijing",
+        "probability": 0.48348066210746765
+      },
+      "original_probability": 0.48348066210746765,
+      "expected_probability": 8.481093391310424e-05
+    },
+    {
+      "block_index": 3,
+      "top1": {
+        "token_id": 26549,
+        "text": " Beijing",
+        "probability": 0.5406293869018555
+      },
+      "original_probability": 0.5406293869018555,
+      "expected_probability": 8.156123658409342e-05
+    },
+    {
+      "block_index": 4,
+      "top1": {
+        "token_id": 26549,
+        "text": " Beijing",
+        "probability": 0.5587090849876404
+      },
+      "original_probability": 0.5587090849876404,
+      "expected_probability": 8.052517659962177e-05
+    },
+    {
+      "block_index": 5,
+      "top1": {
+        "token_id": 26549,
+        "text": " Beijing",
+        "probability": 0.5869079232215881
+      },
+      "original_probability": 0.5869079232215881,
+      "expected_probability": 7.077529153320938e-05
+    },
+    {
+      "block_index": 6,
+      "top1": {
+        "token_id": 26549,
+        "text": " Beijing",
+        "probability": 0.5962863564491272
+      },
+      "original_probability": 0.5962863564491272,
+      "expected_probability": 6.673321331618354e-05
+    },
+    {
+      "block_index": 7,
+      "top1": {
+        "token_id": 26549,
+        "text": " Beijing",
+        "probability": 0.5987122058868408
+      },
+      "original_probability": 0.5987122058868408,
+      "expected_probability": 6.310580647550523e-05
+    },
+    {
+      "block_index": 8,
+      "top1": {
+        "token_id": 26549,
+        "text": " Beijing",
+        "probability": 0.6085174679756165
+      },
+      "original_probability": 0.6085174679756165,
+      "expected_probability": 6.919997395016253e-05
+    },
+    {
+      "block_index": 9,
+      "top1": {
+        "token_id": 26549,
+        "text": " Beijing",
+        "probability": 0.6553983688354492
+      },
+      "original_probability": 0.6553983688354492,
+      "expected_probability": 6.193409353727475e-05
+    },
+    {
+      "block_index": 10,
+      "top1": {
+        "token_id": 26549,
+        "text": " Beijing",
+        "probability": 0.665671706199646
+      },
+      "original_probability": 0.665671706199646,
+      "expected_probability": 6.0488193412311375e-05
+    },
+    {
+      "block_index": 11,
+      "top1": {
+        "token_id": 26549,
+        "text": " Beijing",
+        "probability": 0.6584294438362122
+      },
+      "original_probability": 0.6584294438362122,
+      "expected_probability": 5.819697253173217e-05
+    },
+    {
+      "block_index": 12,
+      "top1": {
+        "token_id": 26549,
+        "text": " Beijing",
+        "probability": 0.610233724117279
+      },
+      "original_probability": 0.610233724117279,
+      "expected_probability": 6.360682164086029e-05
+    },
+    {
+      "block_index": 13,
+      "top1": {
+        "token_id": 26549,
+        "text": " Beijing",
+        "probability": 0.5765304565429688
+      },
+      "original_probability": 0.5765304565429688,
+      "expected_probability": 6.195487367222086e-05
+    },
+    {
+      "block_index": 14,
+      "top1": {
+        "token_id": 26549,
+        "text": " Beijing",
+        "probability": 0.6347009539604187
+      },
+      "original_probability": 0.6347009539604187,
+      "expected_probability": 4.866875315201469e-05
+    },
+    {
+      "block_index": 15,
+      "top1": {
+        "token_id": 26549,
+        "text": " Beijing",
+        "probability": 0.6747671365737915
+      },
+      "original_probability": 0.6747671365737915,
+      "expected_probability": 3.216146069462411e-05
+    },
+    {
+      "block_index": 16,
+      "top1": {
+        "token_id": 26549,
+        "text": " Beijing",
+        "probability": 0.7140582203865051
+      },
+      "original_probability": 0.7140582203865051,
+      "expected_probability": 2.315529309271369e-05
+    },
+    {
+      "block_index": 17,
+      "top1": {
+        "token_id": 26549,
+        "text": " Beijing",
+        "probability": 0.6650005578994751
+      },
+      "original_probability": 0.6650005578994751,
+      "expected_probability": 3.321194526506588e-05
+    },
+    {
+      "block_index": 18,
+      "top1": {
+        "token_id": 26549,
+        "text": " Beijing",
+        "probability": 0.6361435651779175
+      },
+      "original_probability": 0.6361435651779175,
+      "expected_probability": 0.000181834795512259
+    },
+    {
+      "block_index": 19,
+      "top1": {
+        "token_id": 26549,
+        "text": " Beijing",
+        "probability": 0.66595458984375
+      },
+      "original_probability": 0.66595458984375,
+      "expected_probability": 0.00017108941392507404
+    },
+    {
+      "block_index": 20,
+      "top1": {
+        "token_id": 12095,
+        "text": " Paris",
+        "probability": 0.581045389175415
+      },
+      "original_probability": 0.0002158180286642164,
+      "expected_probability": 0.581045389175415
+    },
+    {
+      "block_index": 21,
+      "top1": {
+        "token_id": 12095,
+        "text": " Paris",
+        "probability": 0.45503565669059753
+      },
+      "original_probability": 0.00018741430540103465,
+      "expected_probability": 0.45503565669059753
+    },
+    {
+      "block_index": 22,
+      "top1": {
+        "token_id": 12095,
+        "text": " Paris",
+        "probability": 0.5035447478294373
+      },
+      "original_probability": 0.00017455950728617609,
+      "expected_probability": 0.5035447478294373
+    },
+    {
+      "block_index": 23,
+      "top1": {
+        "token_id": 12095,
+        "text": " Paris",
+        "probability": 0.5335100293159485
+      },
+      "original_probability": 0.00020126353774685413,
+      "expected_probability": 0.5335100293159485
+    },
+    {
+      "block_index": 24,
+      "top1": {
+        "token_id": 12095,
+        "text": " Paris",
+        "probability": 0.5293885469436646
+      },
+      "original_probability": 0.00015579444880131632,
+      "expected_probability": 0.5293885469436646
+    },
+    {
+      "block_index": 25,
+      "top1": {
+        "token_id": 12095,
+        "text": " Paris",
+        "probability": 0.5468454957008362
+      },
+      "original_probability": 4.755059853778221e-05,
+      "expected_probability": 0.5468454957008362
+    },
+    {
+      "block_index": 26,
+      "top1": {
+        "token_id": 12095,
+        "text": " Paris",
+        "probability": 0.557616651058197
+      },
+      "original_probability": 1.6444623724964913e-06,
+      "expected_probability": 0.557616651058197
+    },
+    {
+      "block_index": 27,
+      "top1": {
+        "token_id": 12095,
+        "text": " Paris",
+        "probability": 0.632689893245697
+      },
+      "original_probability": 8.991297022475919e-07,
+      "expected_probability": 0.632689893245697
+    }
+  ],
+  "compute_seconds": 6.308034208952449
+}

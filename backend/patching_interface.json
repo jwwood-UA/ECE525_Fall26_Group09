@@ -1,0 +1,239 @@
+{
+  "description": "Plain field reference. Named types are defined below. All fields in each operation are required in JSON. Python model may be omitted to use the loaded model.",
+  "prepare": {
+    "input": {
+      "operation": {
+        "type": "string",
+        "description": "prepare"
+      },
+      "model": {
+        "type": "string",
+        "description": "gpt2 or Qwen/Qwen3-0.6B-Base"
+      },
+      "source_prompt": {
+        "type": "string",
+        "description": "Nonempty source text, <=100000 characters and within context"
+      },
+      "target_prompt": {
+        "type": "string",
+        "description": "Nonempty target text, <=100000 characters and within context; length may differ"
+      }
+    },
+    "output": {
+      "model": {
+        "type": "string",
+        "description": "gpt2 or Qwen/Qwen3-0.6B-Base"
+      },
+      "n_layers": {
+        "type": "integer",
+        "description": "Number of transformer blocks"
+      },
+      "compute_seconds": {
+        "type": "number",
+        "description": "Wall time of operation; excludes model loading, lock wait and JSON I/O"
+      },
+      "method": {
+        "type": "string",
+        "description": "prepare"
+      },
+      "source": {
+        "type": "PreparedSide",
+        "description": "Source tokens and baseline top1"
+      },
+      "target": {
+        "type": "PreparedSide",
+        "description": "Target tokens and baseline top1"
+      }
+    }
+  },
+  "patch": {
+    "input": {
+      "operation": {
+        "type": "string",
+        "description": "patch"
+      },
+      "model": {
+        "type": "string",
+        "description": "gpt2 or Qwen/Qwen3-0.6B-Base"
+      },
+      "source_prompt": {
+        "type": "string",
+        "description": "Nonempty source text, <=100000 characters and within context"
+      },
+      "target_prompt": {
+        "type": "string",
+        "description": "Nonempty target text, <=100000 characters and within context; length may differ"
+      },
+      "source_position": {
+        "type": "integer",
+        "description": "0-based source token index; booleans rejected"
+      },
+      "target_position": {
+        "type": "integer",
+        "description": "0-based target token index; booleans rejected"
+      }
+    },
+    "output": {
+      "model": {
+        "type": "string",
+        "description": "gpt2 or Qwen/Qwen3-0.6B-Base"
+      },
+      "n_layers": {
+        "type": "integer",
+        "description": "Number of transformer blocks"
+      },
+      "compute_seconds": {
+        "type": "number",
+        "description": "Wall time of operation; excludes model loading, lock wait and JSON I/O"
+      },
+      "method": {
+        "type": "string",
+        "description": "residual_patching"
+      },
+      "source": {
+        "type": "PatchedSide",
+        "description": "Source metadata and unpatched top1"
+      },
+      "target": {
+        "type": "PatchedSide",
+        "description": "Target metadata and unpatched top1"
+      },
+      "answers": {
+        "type": "Answers",
+        "description": "Automatically selected once and fixed throughout scan"
+      },
+      "baseline": {
+        "type": "Scores",
+        "description": "Unpatched target scores"
+      },
+      "results": {
+        "type": "LayerResult[]",
+        "description": "Independent post-block residual replacements, sorted by block_index"
+      }
+    }
+  },
+  "types": {
+    "Token": {
+      "position": {
+        "type": "integer",
+        "description": "0-based input tokenizer position"
+      },
+      "token_id": {
+        "type": "integer",
+        "description": "Vocabulary ID"
+      },
+      "text": {
+        "type": "string",
+        "description": "Single-token decoding; preserves spaces and special tokens"
+      }
+    },
+    "Answer": {
+      "token_id": {
+        "type": "integer",
+        "description": "Vocabulary ID"
+      },
+      "text": {
+        "type": "string",
+        "description": "Single-token decoding; preserves spaces and special tokens"
+      }
+    },
+    "Top1": {
+      "token_id": {
+        "type": "integer",
+        "description": "Vocabulary ID"
+      },
+      "text": {
+        "type": "string",
+        "description": "Single-token decoding; preserves spaces and special tokens"
+      },
+      "probability": {
+        "type": "number",
+        "description": "Full-vocabulary softmax probability in [0,1]"
+      }
+    },
+    "PreparedSide": {
+      "prompt": {
+        "type": "string",
+        "description": "Original prompt"
+      },
+      "tokens": {
+        "type": "Token[]",
+        "description": "Actual input tokens, no added special tokens"
+      },
+      "top1": {
+        "type": "Top1",
+        "description": "Unpatched final-model next-token top1"
+      }
+    },
+    "PatchedSide": {
+      "prompt": {
+        "type": "string",
+        "description": "Original prompt"
+      },
+      "tokens": {
+        "type": "Token[]",
+        "description": "Actual input tokens, no added special tokens"
+      },
+      "top1": {
+        "type": "Top1",
+        "description": "Unpatched final-model next-token top1"
+      },
+      "position": {
+        "type": "integer",
+        "description": "Selected 0-based position in this side tokens"
+      }
+    },
+    "Answers": {
+      "original": {
+        "type": "Answer",
+        "description": "Unpatched target final top1"
+      },
+      "expected": {
+        "type": "Answer",
+        "description": "Unpatched source final top1"
+      },
+      "same_token": {
+        "type": "boolean",
+        "description": "True iff original and expected token IDs match"
+      }
+    },
+    "Scores": {
+      "top1": {
+        "type": "Top1",
+        "description": "Final-model next-token top1 at last target input position"
+      },
+      "original_probability": {
+        "type": "number",
+        "description": "Probability of fixed original ID under full-vocabulary softmax"
+      },
+      "expected_probability": {
+        "type": "number",
+        "description": "Probability of fixed expected ID under full-vocabulary softmax"
+      }
+    },
+    "LayerResult": {
+      "block_index": {
+        "type": "integer",
+        "description": "0-based replaced block index, 0..n_layers-1"
+      },
+      "top1": {
+        "type": "Top1",
+        "description": "Final-model next-token top1 at last target input position"
+      },
+      "original_probability": {
+        "type": "number",
+        "description": "Probability of fixed original ID under full-vocabulary softmax"
+      },
+      "expected_probability": {
+        "type": "number",
+        "description": "Probability of fixed expected ID under full-vocabulary softmax"
+      }
+    }
+  },
+  "semantics": [
+    "No generation or chat template. No cumulative patches or KV cache.",
+    "All probabilities use full-vocabulary softmax; the two answer probabilities are not renormalized.",
+    "Single tokens are not necessarily words. Expected is not a correctness claim.",
+    "Final block replacement at a non-last target position cannot change the last-position prediction."
+  ]
+}

@@ -1,4 +1,4 @@
-"""GPT-2 residual-stream logit lens, greedy generation, and a JSON CLI."""
+"""GPT-2 and Qwen3 logit lens, residual patching, and a JSON CLI."""
 from __future__ import annotations
 
 import argparse
@@ -7,9 +7,10 @@ import os
 from pathlib import Path
 from threading import RLock
 from uuid import uuid4
+from time import perf_counter
 
 import torch
-from transformers import AutoConfig, AutoTokenizer, GPT2LMHeadModel
+from transformers import AutoConfig, AutoTokenizer, AutoModelForCausalLM
 
 
 class RequestError(ValueError):
@@ -17,13 +18,17 @@ class RequestError(ValueError):
 
 
 def load_settings():
-    # Only GPT-2 small is enabled. Actual layer/context counts come from its config.
+    # Actual layer/context counts come from each pinned config.
     return {
         "allowed_models": {
             "gpt2": {
                 "pretrained_id": "openai-community/gpt2",
                 "revision": "607a30d783dfa663caf39e06633721c8d4cfcd7e",
-            }
+            },
+            "Qwen/Qwen3-0.6B-Base": {
+                "pretrained_id": "Qwen/Qwen3-0.6B-Base",
+                "revision": "da87bfb608c14b7cf20ba1ce41287e8de496c0cd",
+            },
         },
         "max_new_tokens": 1,
         "max_top_k": 50,
@@ -47,7 +52,7 @@ def validate_request(prompt, max_new_tokens, model, top_k, settings):
             raise RequestError(f"{name} must be an integer in [{minimum}, {maximum}]")
 
 
-class GPT2LogitLens:
+class LogitLens:
     """Load one whitelisted pretrained model; reuse this object across requests.
 
     No random-weight fallback. A lock isolates temporary hooks and KV caches.
@@ -63,8 +68,8 @@ class GPT2LogitLens:
         kwargs = dict(revision=spec["revision"], cache_dir=cache_dir,
                       local_files_only=local_files_only, token=False)
         config = AutoConfig.from_pretrained(spec["pretrained_id"], **kwargs)
-        if config.model_type != "gpt2":
-            raise ValueError("Only GPT-2 architecture is supported")
+        if config.model_type not in ("gpt2", "qwen3"):
+            raise ValueError("Only GPT-2 and Qwen3 architectures are supported")
         if device == "auto":
             device = "mps" if torch.backends.mps.is_available() else "cpu"
         if device not in ("cpu", "mps"):
@@ -73,19 +78,25 @@ class GPT2LogitLens:
             raise ValueError("MPS is unavailable; use device='cpu'")
         self.device = torch.device(device)
         self.model_name = model
-        self.model = GPT2LMHeadModel.from_pretrained(
+        self.model = AutoModelForCausalLM.from_pretrained(
             spec["pretrained_id"], config=config, use_safetensors=True,
             attn_implementation="eager", **kwargs,
         ).float().to(self.device).eval()
         self.tokenizer = AutoTokenizer.from_pretrained(spec["pretrained_id"], **kwargs)
-        self.n_layers = self.model.config.n_layer
-        if len(self.model.transformer.h) != self.n_layers:
-            raise ValueError("Block count does not match model.config.n_layer")
-        self.context_window = self.model.config.n_positions
+        if config.model_type == "gpt2":
+            self.blocks = self.model.transformer.h
+            self.final_norm = self.model.transformer.ln_f
+            self.n_layers = config.n_layer
+            self.context_window = config.n_positions
+        elif config.model_type == "qwen3":
+            self.blocks = self.model.model.layers
+            self.final_norm = self.model.model.norm
+            self.n_layers = config.num_hidden_layers
+            self.context_window = config.max_position_embeddings
         self._lock = RLock()
 
     def _forward(self, input_ids, past_key_values=None):
-        """Capture raw post-block residuals BEFORE transformer.ln_f.
+        """Capture raw post-block residuals BEFORE final normalization.
 
         HF hidden_states[-1] is already normalized: never use it as a raw block.
         Hooks also work with cached single-token decoding.
@@ -99,7 +110,7 @@ class GPT2LogitLens:
             return hook
 
         handles = [block.register_forward_hook(capture(i))
-                   for i, block in enumerate(self.model.transformer.h)]
+                   for i, block in enumerate(self.blocks)]
         try:
             output = self.model(input_ids=input_ids, past_key_values=past_key_values,
                                 use_cache=True, return_dict=True)
@@ -111,13 +122,13 @@ class GPT2LogitLens:
         return output, residuals
 
     def _project(self, raw):
-        return self.model.lm_head(self.model.transformer.ln_f(raw))
+        return self.model.lm_head(self.final_norm(raw))
 
     def _decode(self, ids):
         return self.tokenizer.decode(ids, skip_special_tokens=False,
                                      clean_up_tokenization_spaces=False)
 
-    def analyze(self, prompt, max_new_tokens=1, model="gpt2", top_k=5):
+    def analyze(self, prompt, max_new_tokens=1, model=None, top_k=5):
         """Return JSON-safe predictions for every prompt and generated position.
 
         result.token_position=t always predicts token t+1. generation_step=0
@@ -126,6 +137,7 @@ class GPT2LogitLens:
         max_new_tokens allows 0 or 1 tokenizer tokens, with a default of 1.
         top_k only controls lens output.
         """
+        model = self.model_name if model is None else model
         validate_request(prompt, max_new_tokens, model, top_k, self.settings)
         if model != self.model_name:
             raise RequestError(f"This engine loaded {self.model_name!r}, not {model!r}")
@@ -211,6 +223,111 @@ class GPT2LogitLens:
         )
 
 
+    def _pair_inputs(self, model, source_prompt, target_prompt):
+        model = self.model_name if model is None else model
+        sides = []
+        for prompt in (source_prompt, target_prompt):
+            validate_request(prompt, 0, model, 1, self.settings)
+            if model != self.model_name:
+                raise RequestError(f"This engine loaded {self.model_name!r}, not {model!r}")
+            ids = self.tokenizer.encode(prompt, add_special_tokens=False)
+            if not 1 <= len(ids) <= self.context_window:
+                raise RequestError(f"Each prompt must encode to 1..{self.context_window} tokens")
+            sides.append(dict(prompt=prompt, tokens=[
+                dict(position=p, token_id=i, text=self._decode([i]))
+                for p, i in enumerate(ids)]))
+        return sides
+
+    def _next_probs(self, side):
+        ids = [token["token_id"] for token in side["tokens"]]
+        output = self.model(input_ids=torch.tensor([ids], device=self.device),
+                            use_cache=False, return_dict=True)
+        return output.logits[0, -1].float().softmax(dim=-1)
+
+    def _top1(self, probs):
+        token_id = int(probs.argmax().item())
+        return dict(token_id=token_id, text=self._decode([token_id]),
+                    probability=float(probs[token_id].item()))
+
+    def prepare(self, source_prompt, target_prompt, model=None):
+        """Return actual token positions and unpatched next-token top1."""
+        with self._lock, torch.inference_mode():
+            started = perf_counter()
+            source, target = self._pair_inputs(model, source_prompt, target_prompt)
+            for side in (source, target):
+                side["top1"] = self._top1(self._next_probs(side))
+            return dict(model=self.model_name, n_layers=self.n_layers,
+                        method="prepare", source=source, target=target,
+                        compute_seconds=perf_counter() - started)
+
+    def patch(self, source_prompt, target_prompt, source_position,
+              target_position, model=None):
+        """Independently replace one complete post-block residual per layer."""
+        with self._lock, torch.inference_mode():
+            started = perf_counter()
+            source, target = self._pair_inputs(model, source_prompt, target_prompt)
+            for name, side, position in (("source", source, source_position),
+                                         ("target", target, target_position)):
+                if type(position) is not int or not 0 <= position < len(side["tokens"]):
+                    raise RequestError(f"{name}_position must be a valid 0-based token index")
+                side["position"] = position
+            vectors = [None] * self.n_layers
+
+            def capture(index):
+                def hook(_module, _args, output):
+                    raw = output[0] if isinstance(output, tuple) else output
+                    # Clone only the selected vector; do not retain the sequence.
+                    vectors[index] = raw[0, source_position].clone()
+                return hook
+
+            handles = []
+            try:
+                for i, block in enumerate(self.blocks):
+                    handles.append(block.register_forward_hook(capture(i)))
+                source_probs = self._next_probs(source)
+            finally:
+                for handle in handles:
+                    handle.remove()
+            target_probs = self._next_probs(target)
+            source["top1"] = self._top1(source_probs)
+            target["top1"] = self._top1(target_probs)
+            original = target["top1"]["token_id"]
+            expected = source["top1"]["token_id"]
+
+            def scores(probs):
+                return dict(top1=self._top1(probs),
+                            original_probability=float(probs[original].item()),
+                            expected_probability=float(probs[expected].item()))
+
+            results = []
+            for i, block in enumerate(self.blocks):
+                def replace(_module, _args, output):
+                    raw = output[0] if isinstance(output, tuple) else output
+                    patched = raw.clone()
+                    patched[0, target_position] = vectors[i]
+                    return (patched, *output[1:]) if isinstance(output, tuple) else patched
+
+                handle = block.register_forward_hook(replace)
+                try:
+                    probs = self._next_probs(target)
+                finally:
+                    handle.remove()
+                results.append(dict(block_index=i, **scores(probs)))
+            return dict(
+                model=self.model_name, n_layers=self.n_layers,
+                method="residual_patching", source=source, target=target,
+                answers=dict(original=dict(token_id=original, text=self._decode([original])),
+                             expected=dict(token_id=expected, text=self._decode([expected])),
+                             same_token=original == expected),
+                baseline=scores(target_probs), results=results,
+                compute_seconds=perf_counter() - started,
+            )
+
+
+# Preserve existing imports and calls.
+GPT2LogitLens = LogitLens
+
+
 def read_request(path):
     try:
         request = json.loads(path.read_text(encoding="utf-8"))
@@ -218,11 +335,21 @@ def read_request(path):
         raise RequestError(f"Cannot read request JSON: {exc}") from exc
     if not isinstance(request, dict):
         raise RequestError("request JSON must be an object")
-    unknown = set(request) - {"prompt", "max_new_tokens", "model", "top_k"}
+    operation = request.get("operation", "lens")
+    fields = {
+        "lens": {"prompt", "max_new_tokens", "model", "top_k"},
+        "prepare": {"model", "source_prompt", "target_prompt"},
+        "patch": {"model", "source_prompt", "target_prompt", "source_position", "target_position"},
+    }
+    if not isinstance(operation, str) or operation not in fields:
+        raise RequestError("operation must be lens, prepare, or patch")
+    unknown = set(request) - fields[operation] - {"operation"}
     if unknown:
         raise RequestError(f"Unknown request fields: {sorted(unknown)}")
-    if "prompt" not in request:
-        raise RequestError("request JSON must contain prompt")
+    required = {"prompt"} if operation == "lens" else fields[operation]
+    missing = required - set(request)
+    if missing:
+        raise RequestError(f"Missing request fields: {sorted(missing)}")
     return request
 
 
@@ -240,17 +367,25 @@ def main():
     args = parser.parse_args()
     settings = load_settings()
     try:
-        request = dict(max_new_tokens=1, model="gpt2", top_k=5)
-        request.update(read_request(args.request) if args.request else {"prompt": args.prompt})
+        request = read_request(args.request) if args.request else {"prompt": args.prompt}
+        operation = request.pop("operation", "lens")
+        if operation == "lens":
+            request = dict(dict(max_new_tokens=1, model="gpt2", top_k=5), **request)
         # Explicit flags override values from the file.
         for key in ("max_new_tokens", "model", "top_k"):
             if getattr(args, key) is not None:
                 request[key] = getattr(args, key)
-        validate_request(**request, settings=settings)
+        if operation == "lens":
+            validate_request(**request, settings=settings)
+        elif args.max_new_tokens is not None or args.top_k is not None:
+            raise RequestError("max-new-tokens and top-k are only valid for lens")
+        if not isinstance(request["model"], str) or request["model"] not in settings["allowed_models"]:
+            raise RequestError("Unknown model")
         engine = GPT2LogitLens(request["model"], args.device,
                               cache_dir=os.environ.get("ECE525_MODEL_CACHE"),
                               local_files_only=args.local_files_only)
-        result = engine.analyze(**request)
+        method = engine.analyze if operation == "lens" else getattr(engine, operation)
+        result = method(**request)
     except RequestError as exc:
         parser.error(str(exc))
     text = json.dumps(result, ensure_ascii=False, allow_nan=False, indent=2) + "\n"
