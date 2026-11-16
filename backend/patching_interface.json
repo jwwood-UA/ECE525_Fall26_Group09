@@ -1,5 +1,5 @@
 {
-  "description": "Plain field reference. Named types are defined below. All fields in each operation are required in JSON. Python model may be omitted to use the loaded model.",
+  "description": "Plain field reference. Named types are defined below. All input fields except operation are required in JSON; operation defaults to patch. Python model may be omitted to use the loaded model.",
   "prepare": {
     "input": {
       "operation": {

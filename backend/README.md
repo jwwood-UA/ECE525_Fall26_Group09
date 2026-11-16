@@ -316,15 +316,18 @@ by itself prove that the model uses an intermediate prediction as a decision.
 `da87bfb608c14b7cf20ba1ce41287e8de496c0cd`. It has 28 blocks and a
 32,768-token context window. It uses the same CPU float32 loader and installed
 dependencies. No chat template or special tokens are added. `LogitLens` is the
-shared class; `GPT2LogitLens` remains an alias for existing callers.
+lens class; `GPT2LogitLens` remains an alias for existing callers.
+`patching.py` owns `Patching`, prepare/patch logic, and its JSON CLI.
+Both classes reuse model loading and decoding from `model.py`.
 
 ```bash
 python logit_lens.py --prompt "The capital of France is" --model Qwen/Qwen3-0.6B-Base --max-new-tokens 0 --output qwen-lens.json
-python logit_lens.py --request prepare_request.json --output prepare_output.json
-python logit_lens.py --request patching_request.json --output patching_output.json
+python patching.py --request prepare_request.json --output prepare_output.json
+python patching.py --request patching_request.json --output patching_output.json
 ```
 
-`operation` selects `lens` (default), `prepare`, or `patch`. Prepare takes a
+`patching.py` accepts `operation="prepare"` or `"patch"` (default).
+`logit_lens.py` remains the separate lens entry point. Prepare takes a
 model and two prompts. It returns the actual token lists and unpatched final
 next-token top1. Use these lists to select positions. Patch additionally requires
 `source_position` and `target_position`. Both are 0-based tokenizer positions.
@@ -332,9 +335,9 @@ The prompts can have different lengths. Prepare has no session or server cache;
 patch recomputes both baselines. The Python API returns the same dictionaries:
 
 ```python
-from logit_lens import LogitLens
+from patching import Patching
 
-engine = LogitLens(model="Qwen/Qwen3-0.6B-Base")
+engine = Patching(model="Qwen/Qwen3-0.6B-Base")
 source = "The Eiffel Tower is in the city of"
 target = "Tiananmen Square is in the city of"
 prepared = engine.prepare(source_prompt=source, target_prompt=target)
@@ -352,7 +355,7 @@ logits at the **last target input position**. It is not the patched block's Logi
 Lens. Patches do not accumulate. No token is appended, and KV caching is disabled.
 The source runs once, the target baseline once, and the target once per block.
 Temporary hooks are removed even when a forward pass fails. The shared lock
-isolates lens, prepare, and patch calls.
+isolates calls on each engine instance.
 
 The original answer is the unpatched target's final top1 token. The expected
 answer is the unpatched source's final top1 token. These IDs stay fixed across
@@ -384,6 +387,5 @@ and `patching_output.json` form a real CPU request/output pair.
 | `compute_seconds` | Wall time inside the engine operation, including tokenization, forward passes and output construction. Excludes loading, lock waiting, JSON serialization and file I/O. |
 
 Prepare and patch JSON require `model`, `source_prompt`, and `target_prompt`.
-Patch also requires the two integer positions. Lens-only CLI flags are rejected
-for prepare/patch. Prompt size and context limits also apply to both operations.
+Patch also requires the two integer positions. The patching CLI has no lens-only flags. Prompt size and context limits also apply to both operations.
 There is no HTTP service or frontend change.
