@@ -1,42 +1,19 @@
-"""GPT-2 residual-stream logit lens, greedy generation, and a JSON CLI."""
+"""GPT-2 and Qwen3 residual-stream logit lens and JSON CLI."""
 from __future__ import annotations
 
 import argparse
 import json
 import os
 from pathlib import Path
-from threading import RLock
 from uuid import uuid4
 
 import torch
-from transformers import AutoConfig, AutoTokenizer, GPT2LMHeadModel
 
-
-class RequestError(ValueError):
-    """An invalid request."""
-
-
-def load_settings():
-    # Only GPT-2 small is enabled. Actual layer/context counts come from its config.
-    return {
-        "allowed_models": {
-            "gpt2": {
-                "pretrained_id": "openai-community/gpt2",
-                "revision": "607a30d783dfa663caf39e06633721c8d4cfcd7e",
-            }
-        },
-        "max_new_tokens": 1,
-        "max_top_k": 50,
-        "max_input_characters": 100000,
-        "projection_chunk_size": 32,
-    }
+from model import ModelEngine, RequestError, load_settings, validate_prompt
 
 
 def validate_request(prompt, max_new_tokens, model, top_k, settings):
-    if not isinstance(prompt, str) or not prompt:
-        raise RequestError("prompt must be a non-empty string (spaces are preserved)")
-    if len(prompt) > settings["max_input_characters"]:
-        raise RequestError("prompt exceeds max_input_characters")
+    validate_prompt(prompt, settings)
     if not isinstance(model, str) or model not in settings["allowed_models"]:
         raise RequestError(f"model must be one of {list(settings['allowed_models'])}")
     for name, value, minimum, maximum in (
@@ -47,45 +24,11 @@ def validate_request(prompt, max_new_tokens, model, top_k, settings):
             raise RequestError(f"{name} must be an integer in [{minimum}, {maximum}]")
 
 
-class GPT2LogitLens:
-    """Load one whitelisted pretrained model; reuse this object across requests.
-
-    No random-weight fallback. A lock isolates temporary hooks and KV caches.
-    CPU float32 is the default; device='mps' or 'auto' is also supported.
-    """
-
-    def __init__(self, model="gpt2", device="cpu", cache_dir=None,
-                 local_files_only=False):
-        self.settings = load_settings()
-        if model not in self.settings["allowed_models"]:
-            raise RequestError(f"model must be one of {list(self.settings['allowed_models'])}")
-        spec = self.settings["allowed_models"][model]
-        kwargs = dict(revision=spec["revision"], cache_dir=cache_dir,
-                      local_files_only=local_files_only, token=False)
-        config = AutoConfig.from_pretrained(spec["pretrained_id"], **kwargs)
-        if config.model_type != "gpt2":
-            raise ValueError("Only GPT-2 architecture is supported")
-        if device == "auto":
-            device = "mps" if torch.backends.mps.is_available() else "cpu"
-        if device not in ("cpu", "mps"):
-            raise ValueError("device must be cpu, mps, or auto")
-        if device == "mps" and not torch.backends.mps.is_available():
-            raise ValueError("MPS is unavailable; use device='cpu'")
-        self.device = torch.device(device)
-        self.model_name = model
-        self.model = GPT2LMHeadModel.from_pretrained(
-            spec["pretrained_id"], config=config, use_safetensors=True,
-            attn_implementation="eager", **kwargs,
-        ).float().to(self.device).eval()
-        self.tokenizer = AutoTokenizer.from_pretrained(spec["pretrained_id"], **kwargs)
-        self.n_layers = self.model.config.n_layer
-        if len(self.model.transformer.h) != self.n_layers:
-            raise ValueError("Block count does not match model.config.n_layer")
-        self.context_window = self.model.config.n_positions
-        self._lock = RLock()
+class LogitLens(ModelEngine):
+    """Decode block residuals with the model's final normalization and head."""
 
     def _forward(self, input_ids, past_key_values=None):
-        """Capture raw post-block residuals BEFORE transformer.ln_f.
+        """Capture raw post-block residuals BEFORE final normalization.
 
         HF hidden_states[-1] is already normalized: never use it as a raw block.
         Hooks also work with cached single-token decoding.
@@ -99,7 +42,7 @@ class GPT2LogitLens:
             return hook
 
         handles = [block.register_forward_hook(capture(i))
-                   for i, block in enumerate(self.model.transformer.h)]
+                   for i, block in enumerate(self.blocks)]
         try:
             output = self.model(input_ids=input_ids, past_key_values=past_key_values,
                                 use_cache=True, return_dict=True)
@@ -111,13 +54,9 @@ class GPT2LogitLens:
         return output, residuals
 
     def _project(self, raw):
-        return self.model.lm_head(self.model.transformer.ln_f(raw))
+        return self.model.lm_head(self.final_norm(raw))
 
-    def _decode(self, ids):
-        return self.tokenizer.decode(ids, skip_special_tokens=False,
-                                     clean_up_tokenization_spaces=False)
-
-    def analyze(self, prompt, max_new_tokens=1, model="gpt2", top_k=5):
+    def analyze(self, prompt, max_new_tokens=1, model=None, top_k=5):
         """Return JSON-safe predictions for every prompt and generated position.
 
         result.token_position=t always predicts token t+1. generation_step=0
@@ -126,6 +65,7 @@ class GPT2LogitLens:
         max_new_tokens allows 0 or 1 tokenizer tokens, with a default of 1.
         top_k only controls lens output.
         """
+        model = self.model_name if model is None else model
         validate_request(prompt, max_new_tokens, model, top_k, self.settings)
         if model != self.model_name:
             raise RequestError(f"This engine loaded {self.model_name!r}, not {model!r}")
@@ -209,6 +149,11 @@ class GPT2LogitLens:
             generated_text=self._decode(generated_ids), output_text=self._decode(ids),
             stop_reason=stop_reason, tokens=tokens, results=rows,
         )
+
+
+
+# Preserve existing imports and calls.
+GPT2LogitLens = LogitLens
 
 
 def read_request(path):

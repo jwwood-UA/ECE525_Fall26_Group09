@@ -1,3 +1,18 @@
-# local python virtual environment
-.venv
-**/__pycache__
+# Local environments and Python caches
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# macOS files
+.DS_Store
+
+# Local collaboration records and logs
+log.md
+progress.md
+TODO.md
+*.log
+
+# Generated backend outputs (keep request examples)
+backend/*_output.json
+backend/output.json
