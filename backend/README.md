@@ -11,7 +11,7 @@ conda activate ECE525
 ### Run
 
 ```bash
-python backend/logit_lens.py --request backend/request.json --output /tmp/logit-lens-output.json
+python backend/logit_lens.py --request backend/logit_request.json --output backend/logit_output.json
 ```
 
 ### Input JSON
@@ -119,7 +119,7 @@ python backend/patching.py --request /tmp/prepare-request.json --output /tmp/pre
 Set the two positions in `backend/patching_request.json`, then run:
 
 ```bash
-python backend/patching.py --request backend/patching_request.json --output /tmp/patching-output.json
+python backend/patching.py --request backend/patching_request.json --output backend/patching_output.json
 ```
 
 ### Prepare input JSON
