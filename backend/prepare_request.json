@@ -1,6 +1,0 @@
-{
-  "operation": "prepare",
-  "model": "Qwen/Qwen3-0.6B-Base",
-  "source_prompt": "The Eiffel Tower is in the city of",
-  "target_prompt": "Tiananmen Square is in the city of"
-}

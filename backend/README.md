@@ -34,7 +34,7 @@ python backend/logit_lens.py --request backend/request.json --output /tmp/logit-
 
 ### Output JSON
 
-Example from `output.json`, with one token, one result, and one candidate shown.
+Output format example, with one token, one result, and one candidate shown.
 The actual arrays contain all tokens, all position/block pairs, and `top_k` candidates.
 
 ```json
@@ -109,10 +109,11 @@ The actual arrays contain all tokens, all position/block pairs, and `top_k` cand
 
 ### Run
 
-First get actual token positions:
+To get actual token positions, save the Prepare input JSON below as
+`/tmp/prepare-request.json`, then run:
 
 ```bash
-python backend/patching.py --request backend/prepare_request.json --output /tmp/prepare-output.json
+python backend/patching.py --request /tmp/prepare-request.json --output /tmp/prepare-output.json
 ```
 
 Set the two positions in `backend/patching_request.json`, then run:
@@ -196,7 +197,7 @@ One token per prompt is shown below. Actual `tokens` arrays contain every input 
 
 ### Patch output JSON
 
-Example from `patching_output.json`, with one token per prompt and one result shown.
+Output format example, with one token per prompt and one result shown.
 The actual output contains all input tokens and one result per block.
 
 ```json
