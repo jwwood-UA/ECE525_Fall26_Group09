@@ -282,28 +282,4 @@ document.addEventListener("DOMContentLoaded", () => {
         ev.preventDefault();                           // stop the page from reloading
         run_lens(logit_prompt.value, read_N());
     });
-
-    /*
-    // Changing N re-runs the current prompt; debounced so spinner clicks don't flood the server
-    let n_timer = null;
-    logit_N_selector.addEventListener("change", () => {
-        const N = read_N();
-        clearTimeout(n_timer);
-        n_timer = setTimeout(() => run_lens(logit_prompt.value, N), 300);
-    });
-    */
-    /*
-    // prefill with placeholder data
-    fetch('./sample.json')
-        .then(response => {
-            if (!response.ok) {
-                throw new Error(`Status: ${response.status}`);
-            }
-            return response.json();
-        })
-        .then(data => {
-            fill_logit_lens(data);
-        })
-        .catch(error => console.error('Error loading table:', error));
-    */
 });

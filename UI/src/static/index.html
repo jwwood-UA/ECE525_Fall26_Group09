@@ -75,7 +75,31 @@
             </div>
         </div>
         <div id="patch-content" class="content-pane inactive">
-
+            <div class="demo-info">
+                <div>
+                    
+                </div>
+                <div>
+                    <form id="patching-form">
+                        <input type="text" id="patch-source-prompt" maxlength="500" placeholder="Enter a prompt, e.g. The Eiffel Tower is in" required>
+                        <input type="text" id="patch-source-prompt" maxlength="500" placeholder="Enter a second prompt, e.g. The Tokyo Tower is in" required>
+                        <button type="submit" id="patch-prepare">Check Base Predictions</button>
+                        <label for="patch-source-position-input">Source Token: </label>
+                        <select id="patch-source-position-input" name="patch-source">
+                        </select>
+                        <label for="patch-target-position-input">Target Token: </label>
+                        <select id="patch-target-position-input" name="patch-target">
+                        </select>
+                        <button type="submit" id="patch-run">Run</button>
+                    </form>
+                </div>
+            </div>
+            <div class="demo-content">
+                <div class="grid-scroll">
+                    <table class="grid">
+                    </table>
+                </div>
+            </div>
         </div>
     </body>
 </html>

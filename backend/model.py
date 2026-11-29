@@ -17,7 +17,7 @@ def load_settings():
                 "pretrained_id": "openai-community/gpt2",
                 "revision": "607a30d783dfa663caf39e06633721c8d4cfcd7e",
             },
-            "Qwen/Qwen3-0.6B-Base": {
+            "qwen3": {
                 "pretrained_id": "Qwen/Qwen3-0.6B-Base",
                 "revision": "da87bfb608c14b7cf20ba1ce41287e8de496c0cd",
             },
@@ -79,3 +79,20 @@ class ModelEngine:
         return self.tokenizer.decode(ids, skip_special_tokens=False,
                                      clean_up_tokenization_spaces=False)
 
+
+class ModelWrapper:
+    """Small wrapper for an engine. Processing pipelines will extend this class
+        to work with the singleton model objects that get loaded on start.
+    
+    Holds no weights. Attribute lookups that miss on the wrapper are forwarded to
+    the engine, so all wrappers on one engine also share its inference lock.
+    """
+
+    def __init__(self, engine):
+        if not isinstance(engine, ModelEngine):
+            raise TypeError("engine must be a loaded ModelEngine")
+        self.engine = engine
+
+    def __getattr__(self, name):
+        # Only called when normal lookup fails
+        return getattr(self.engine, name)

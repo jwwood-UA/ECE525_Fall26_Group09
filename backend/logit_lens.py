@@ -9,7 +9,7 @@ from uuid import uuid4
 
 import torch
 
-from model import ModelEngine, RequestError, load_settings, validate_prompt
+from model import ModelEngine, ModelWrapper, RequestError, load_settings, validate_prompt
 
 
 def validate_request(prompt, max_new_tokens, model, top_k, settings):
@@ -24,7 +24,7 @@ def validate_request(prompt, max_new_tokens, model, top_k, settings):
             raise RequestError(f"{name} must be an integer in [{minimum}, {maximum}]")
 
 
-class LogitLens(ModelEngine):
+class LogitLens(ModelWrapper):
     """Decode block residuals with the model's final normalization and head."""
 
     def _forward(self, input_ids, past_key_values=None):
@@ -151,11 +151,6 @@ class LogitLens(ModelEngine):
         )
 
 
-
-# Preserve existing imports and calls.
-GPT2LogitLens = LogitLens
-
-
 def read_request(path):
     try:
         request = json.loads(path.read_text(encoding="utf-8"))
@@ -192,9 +187,9 @@ def main():
             if getattr(args, key) is not None:
                 request[key] = getattr(args, key)
         validate_request(**request, settings=settings)
-        engine = GPT2LogitLens(request["model"], args.device,
-                              cache_dir=os.environ.get("ECE525_MODEL_CACHE"),
-                              local_files_only=args.local_files_only)
+        engine = LogitLens(ModelEngine(request["model"], args.device,
+                           cache_dir=os.environ.get("ECE525_MODEL_CACHE"),
+                           local_files_only=args.local_files_only))
         result = engine.analyze(**request)
     except RequestError as exc:
         parser.error(str(exc))

@@ -7,10 +7,10 @@ from time import perf_counter
 
 import torch
 
-from model import ModelEngine, RequestError, validate_prompt
+from model import ModelEngine, ModelWrapper, RequestError, validate_prompt
 
 
-class Patching(ModelEngine):
+class Patching(ModelWrapper):
     """Compare fixed next-token answers after one residual replacement per run."""
 
     def _pair_inputs(self, model, source_prompt, target_prompt):
@@ -146,9 +146,9 @@ def main():
     try:
         request = read_request(args.request)
         operation = request.pop("operation", "patch")
-        engine = Patching(request["model"], args.device,
+        engine = Patching(ModelEngine(request["model"], args.device,
                           cache_dir=os.environ.get("ECE525_MODEL_CACHE"),
-                          local_files_only=args.local_files_only)
+                          local_files_only=args.local_files_only))
         result = getattr(engine, operation)(**request)
     except RequestError as exc:
         parser.error(str(exc))

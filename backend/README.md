@@ -28,7 +28,7 @@ python backend/logit_lens.py --request backend/logit_request.json --output backe
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `prompt` | string | Required input text. |
-| `model` | string | `gpt2` (default) or `Qwen/Qwen3-0.6B-Base`. |
+| `model` | string | `gpt2` (default) or `qwen3`. |
 | `max_new_tokens` | integer | `0` or `1`; default `1`. |
 | `top_k` | integer | Candidates per position and block, `1`–`50`; default `5`. |
 
@@ -127,14 +127,14 @@ python backend/patching.py --request backend/patching_request.json --output back
 ```json
 {
   "operation": "prepare",
-  "model": "Qwen/Qwen3-0.6B-Base",
+  "model": "qwen3",
   "source_prompt": "The Eiffel Tower is in the city of",
   "target_prompt": "Tiananmen Square is in the city of"
 }
 ```
 
 `model`, `source_prompt`, and `target_prompt` are required. `model` accepts
-`gpt2` or `Qwen/Qwen3-0.6B-Base`. The two prompts may have different token counts.
+`gpt2` or `qwen3`. The two prompts may have different token counts.
 
 ### Prepare output JSON
 
@@ -142,7 +142,7 @@ One token per prompt is shown below. Actual `tokens` arrays contain every input 
 
 ```json
 {
-  "model": "Qwen/Qwen3-0.6B-Base",
+  "model": "qwen3",
   "n_layers": 28,
   "method": "prepare",
   "source": {
@@ -184,7 +184,7 @@ One token per prompt is shown below. Actual `tokens` arrays contain every input 
 ```json
 {
   "operation": "patch",
-  "model": "Qwen/Qwen3-0.6B-Base",
+  "model": "qwen3",
   "source_prompt": "The Eiffel Tower is in the city of",
   "target_prompt": "Tiananmen Square is in the city of",
   "source_position": 9,
@@ -202,7 +202,7 @@ The actual output contains all input tokens and one result per block.
 
 ```json
 {
-  "model": "Qwen/Qwen3-0.6B-Base",
+  "model": "qwen3",
   "n_layers": 28,
   "method": "residual_patching",
   "source": {
