@@ -1,0 +1,36 @@
+{
+  "model": "qwen3",
+  "prompt": "The capital of France is",
+  "tokens": [
+    {
+      "position": 0,
+      "token_id": 785,
+      "text": "The"
+    },
+    {
+      "position": 1,
+      "token_id": 6722,
+      "text": " capital"
+    },
+    {
+      "position": 2,
+      "token_id": 315,
+      "text": " of"
+    },
+    {
+      "position": 3,
+      "token_id": 9625,
+      "text": " France"
+    },
+    {
+      "position": 4,
+      "token_id": 374,
+      "text": " is"
+    }
+  ],
+  "top1": {
+    "token_id": 12095,
+    "text": " Paris",
+    "probability": 0.3457666337490082
+  }
+}
