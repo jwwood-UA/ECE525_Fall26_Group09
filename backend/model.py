@@ -65,13 +65,17 @@ class ModelEngine:
         backbone = self.model.model
         return backbone.layers, backbone.norm, self.model.get_output_embeddings()
 
-    def forward(self, input_ids, *, capture_blocks=False, use_cache=False, past_key_values=None):
+    def forward(self, input_ids, *, capture_blocks=False, use_cache=False, past_key_values=None,
+                output_attentions=False):
         import torch
 
         block_outputs = []
         handles = []
         with self._inference_lock, torch.inference_mode():
+            previous = self.model.config._attn_implementation if output_attentions else None
             try:
+                if output_attentions and previous != "eager":
+                    self.model.set_attn_implementation("eager")
                 if capture_blocks:
                     blocks, _, _ = self.lens_modules()
                     block_outputs = [None] * len(blocks)
@@ -81,10 +85,12 @@ class ModelEngine:
 
                         handles.append(block.register_forward_hook(capture))
                 output = self.model(input_ids=input_ids, use_cache=use_cache,
-                                    past_key_values=past_key_values)
+                                    past_key_values=past_key_values, output_attentions=output_attentions)
             finally:
                 for handle in handles:
                     handle.remove()
+                if output_attentions and previous != "eager":
+                    self.model.set_attn_implementation(previous)
         return output, block_outputs
 
     def next_token(self, tokens: list) -> dict:
