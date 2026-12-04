@@ -66,7 +66,7 @@ class ModelEngine:
         return backbone.layers, backbone.norm, self.model.get_output_embeddings()
 
     def forward(self, input_ids, *, capture_blocks=False, use_cache=False, past_key_values=None,
-                output_attentions=False):
+                output_attentions=False, capture_position=None, patch=None):
         import torch
 
         block_outputs = []
@@ -76,14 +76,30 @@ class ModelEngine:
             try:
                 if output_attentions and previous != "eager":
                     self.model.set_attn_implementation("eager")
-                if capture_blocks:
+                if capture_blocks or capture_position is not None:
                     blocks, _, _ = self.lens_modules()
                     block_outputs = [None] * len(blocks)
                     for index, block in enumerate(blocks):
                         def capture(module, args, output, layer=index):
-                            block_outputs[layer] = output[0] if isinstance(output, tuple) else output
+                            hidden = output[0] if isinstance(output, tuple) else output
+                            if capture_position is not None:
+                                hidden = hidden[0, capture_position].clone()
+                            block_outputs[layer] = hidden
 
                         handles.append(block.register_forward_hook(capture))
+                if patch is not None:
+                    layer, position, vector = patch
+                    blocks, _, _ = self.lens_modules()
+
+                    def replace(module, args, output):
+                        hidden = output[0] if isinstance(output, tuple) else output
+                        updated = hidden.clone()
+                        updated[0, position] = vector
+                        if isinstance(output, tuple):
+                            return (updated, *output[1:])
+                        return updated
+
+                    handles.append(blocks[layer].register_forward_hook(replace))
                 output = self.model(input_ids=input_ids, use_cache=use_cache,
                                     past_key_values=past_key_values, output_attentions=output_attentions)
             finally:
@@ -93,20 +109,21 @@ class ModelEngine:
                     self.model.set_attn_implementation(previous)
         return output, block_outputs
 
-    def next_token(self, tokens: list) -> dict:
-        import torch
-
-        input_ids = self.prepare_input(tokens, operation="predict")
-        with torch.inference_mode():
-            output, _ = self.forward(input_ids)
-            logits = output.logits[0, -1].float()
-            token_id = logits.argmax().item()
-            probability = logits.softmax(dim=-1)[token_id].item()
+    def last_prediction(self, output):
+        logits = output.logits[0, -1].float()
+        probabilities = logits.softmax(dim=-1)
+        token_id = logits.argmax().item()
         return {
             "token_id": token_id,
             "text": self.resource.tokenizer.decode([token_id], clean_up_tokenization_spaces=False),
-            "probability": probability,
-        }
+            "probability": probabilities[token_id].item(),
+        }, probabilities
+
+    def next_token(self, tokens: list) -> dict:
+        input_ids = self.prepare_input(tokens, operation="predict")
+        output, _ = self.forward(input_ids)
+        top1, _ = self.last_prediction(output)
+        return top1
 
 
 _engines: dict[str, ModelEngine] = {}
