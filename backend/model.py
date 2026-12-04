@@ -1,6 +1,6 @@
 """Resource interfaces for backend operations."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from threading import Lock
 from typing import TYPE_CHECKING
 
@@ -45,19 +45,54 @@ class ModelEngine:
     resource: TokenizerResource
     model: "PreTrainedModel"
 
-    def next_token(self, tokens: list) -> dict:
+    _inference_lock: Lock = field(default_factory=Lock, init=False, repr=False)
+
+    def prepare_input(self, tokens, *, operation, max_new_tokens=0):
         import torch
 
         if not tokens:
-            raise ValueError("predict requires at least one input token")
+            raise ValueError(f"{operation} requires at least one input token")
         limit = self.model.config.max_position_embeddings
-        if len(tokens) > limit:
-            raise ValueError(f"prompt has {len(tokens)} tokens, exceeding the context limit of {limit}")
+        length = len(tokens) + max_new_tokens
+        if length > limit:
+            raise ValueError(f"requested {length} tokens, exceeding the context limit of {limit}")
+        return torch.tensor([[token["token_id"] for token in tokens]], device=self.model.device)
 
-        ids = [token["token_id"] for token in tokens]
-        input_ids = torch.tensor([ids], device=self.model.device)
+    def lens_modules(self):
+        if self.resource.model == "gpt2":
+            backbone = self.model.transformer
+            return backbone.h, backbone.ln_f, self.model.get_output_embeddings()
+        backbone = self.model.model
+        return backbone.layers, backbone.norm, self.model.get_output_embeddings()
+
+    def forward(self, input_ids, *, capture_blocks=False, use_cache=False, past_key_values=None):
+        import torch
+
+        block_outputs = []
+        handles = []
+        with self._inference_lock, torch.inference_mode():
+            try:
+                if capture_blocks:
+                    blocks, _, _ = self.lens_modules()
+                    block_outputs = [None] * len(blocks)
+                    for index, block in enumerate(blocks):
+                        def capture(module, args, output, layer=index):
+                            block_outputs[layer] = output[0] if isinstance(output, tuple) else output
+
+                        handles.append(block.register_forward_hook(capture))
+                output = self.model(input_ids=input_ids, use_cache=use_cache,
+                                    past_key_values=past_key_values)
+            finally:
+                for handle in handles:
+                    handle.remove()
+        return output, block_outputs
+
+    def next_token(self, tokens: list) -> dict:
+        import torch
+
+        input_ids = self.prepare_input(tokens, operation="predict")
         with torch.inference_mode():
-            output = self.model(input_ids=input_ids, use_cache=False)
+            output, _ = self.forward(input_ids)
             logits = output.logits[0, -1].float()
             token_id = logits.argmax().item()
             probability = logits.softmax(dim=-1)[token_id].item()
