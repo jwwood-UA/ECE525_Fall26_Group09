@@ -30,13 +30,13 @@ To write to the stream is to **add a vector**. An update can reinforce a directi
 
 Consider a head reading from ` France` at the position ` is`. How much weight does it give that position, and what does it read there? The head computes a **query** from the state at ` is`. At every accessible position, it applies two learned projections to the state, one to produce a **key** and one to produce a **value**. The key helps determine the weight. The value is the vector that receives that weight. [Vaswani et al., *Attention Is All You Need*, §3.2](https://arxiv.org/abs/1706.03762)
 
-At position $t$, the head scores each position $s$ by taking the dot product of its query at $t$ with the key at $s$ and dividing by the square root of the key dimension. A causal mask excludes positions with $s>t$. Softmax converts the remaining scores to weights $\alpha_{t,s}$. If $v_s$ is the value at position $s$, the head reads the weighted sum
+At position $t$, the head scores each position $s$ by taking the dot product of its query at $t$ with the key at $s$ and dividing by the square root of the key dimension. A causal mask excludes positions with $s\gt t$. Softmax converts the remaining scores to weights $\alpha_{t,s}$. If $v_s$ is the value at position $s$, the head reads the weighted sum
 
-$$
+```math
 z_t=\sum_{s\leq t}\alpha_{t,s}v_s .
-$$
+```
 
-If the head at ` is` gives ` France` a weight of 0.6, the term from that position is $0.6\,v_{\text{France}}$. The weight tells us the coefficient. The magnitude and direction of $v_{\text{France}}$ determine the vector being scaled. Other heads can give the same position different weights and extract different values there. The output projection combines the heads’ results into the update added to the stream.
+If the head at ` is` gives ` France` a weight of 0.6, the term from that position is $0.6\cdot v_{\text{France}}$. The weight tells us the coefficient. The magnitude and direction of $v_{\text{France}}$ determine the vector being scaled. Other heads can give the same position different weights and extract different values there. The output projection combines the heads’ results into the update added to the stream.
 
 **The MLP operates on one position at a time.** It uses the same linear transformations and nonlinear operations at every position to compute an update. At ` is`, its input may already carry information from both ` capital` and ` France`. The MLP can transform this information using just the vector at ` is`. [Vaswani et al., *Attention Is All You Need*, §3.3](https://arxiv.org/abs/1706.03762)
 
@@ -48,9 +48,9 @@ This is one way to ask what information we can recover from an internal state. M
 
 For the logit lens, let $h_{\ell,t}$ be the state at position $t$ after block $\ell$. We apply the same three operations used for the final prediction. Final normalization adjusts the state, the unembedding gives one logit per token, and softmax gives the distribution
 
-$$
-p_{\ell,t}=\operatorname{softmax}\!\left(\operatorname{Unembed}\!\left(\operatorname{FinalNorm}(h_{\ell,t})\right)\right).
-$$
+```math
+p_{\ell,t}=\operatorname{softmax}\left(\operatorname{Unembed}\left(\operatorname{FinalNorm}(h_{\ell,t})\right)\right).
+```
 
 Keep the position and the output head fixed, and vary the layer. The model has seen the same prefix at every depth. Suppose ` Paris` enters the top five halfway through the model. We can now ask whether it stays there or loses ground as later blocks update the state. Only the last layer gives the distribution the model actually uses to continue the prompt.
 
