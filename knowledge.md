@@ -49,7 +49,7 @@ This is one way to ask what information we can recover from an internal state. M
 For the logit lens, let $h_{\ell,t}$ be the state at position $t$ after block $\ell$. We apply the same three operations used for the final prediction. Final normalization adjusts the state, the unembedding gives one logit per token, and softmax gives the distribution
 
 ```math
-p_{\ell,t}=\operatorname{softmax}\left(\operatorname{Unembed}\left(\operatorname{FinalNorm}(h_{\ell,t})\right)\right).
+p_{\ell,t}=\mathrm{softmax}\left(\mathrm{Unembed}\left(\mathrm{FinalNorm}(h_{\ell,t})\right)\right).
 ```
 
 Keep the position and the output head fixed, and vary the layer. The model has seen the same prefix at every depth. Suppose ` Paris` enters the top five halfway through the model. We can now ask whether it stays there or loses ground as later blocks update the state. Only the last layer gives the distribution the model actually uses to continue the prompt.
