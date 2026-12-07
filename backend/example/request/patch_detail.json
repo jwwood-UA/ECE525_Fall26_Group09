@@ -1,0 +1,9 @@
+{
+  "operation": "patch_detail",
+  "model": "qwen3",
+  "source_prompt": "The Eiffel Tower is in the city of",
+  "target_prompt": "Tiananmen Square is in the city of",
+  "source_position": 9,
+  "target_position": 9,
+  "layer": 14
+}

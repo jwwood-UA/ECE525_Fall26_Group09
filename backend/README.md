@@ -9,6 +9,7 @@ python -m backend.main --request backend/example/request/predict.json
 python -m backend.main --request backend/example/request/logit_lens.json
 python -m backend.main --request backend/example/request/attention.json
 python -m backend.main --request backend/example/request/patch.json
+python -m backend.main --request backend/example/request/patch_detail.json
 ```
 
 If the model is already cached, run `export HF_HUB_OFFLINE=1` before the request to use it offline.
@@ -24,3 +25,17 @@ Each JSON file in [backend/example/request/](example/request/) is a CLI input. T
 | `logit_lens.json` | A prompt, the number of candidates to return, and a generation limit | Generated text and the top token candidates at each layer and token position. |
 | `attention.json` | A prompt and a query token position | Attention weights from that position to each prompt token, for each layer and head. |
 | `patch.json` | Source and target prompts and a token position in each | Baseline predictions and next-token probabilities after copying the source residual state to the target, one layer at a time. |
+| `patch_detail.json` | The same fields as `patch.json`, plus the `layer` to patch | What happens inside the target run when only that layer is patched. For every layer and token position, it gives the logit-lens top token of the clean and patched runs, and the probability of the source's answer. It also gives how much each residual state changed, and how much information each token reads from each earlier token through attention. |
+
+Every response also includes `compute_seconds`, the time spent computing it, not counting model loading.
+
+## Patch detail fields
+
+`patch_detail` returns only what `patch` does not already include. Arrays are indexed `[layer][position]` unless noted.
+
+| Field | Meaning |
+| --- | --- |
+| `lens.clean`, `lens.patched` | The logit lens of the unpatched and patched target runs. `token_id` is the top token, `probability` is its probability, and `expected_probability` is the probability of the source's answer. |
+| `token_text` | The text of every token ID that appears in `lens`. |
+| `divergence` | How much the patch changed each residual state: the size of the difference divided by the size of the clean state. It is 0 before the patched layer and at earlier positions. |
+| `attention_flow` | Indexed `[layer][query][key]`, with keys `0` to `query` only. It is the share of information each query position reads from each earlier position in the patched run. Each head's attention weight is multiplied by the size of that token's value vector after the output projection ([Kobayashi et al., 2020](https://arxiv.org/abs/2004.10102)), and each row sums to 1. Unlike raw attention weights, this does not overstate tokens such as the first token that receive a lot of attention but carry little information. |

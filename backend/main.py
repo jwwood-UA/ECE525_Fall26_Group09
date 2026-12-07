@@ -94,6 +94,9 @@ def main():
         response = run(request)
     except (OSError, ValueError, NotImplementedError) as error:
         parser.exit(1, f"{error}\n")
+    # Token text is not ASCII (e.g. Qwen's full-width punctuation); a Windows console
+    # defaults to a legacy code page that cannot encode it
+    sys.stdout.reconfigure(encoding="utf-8")
     print(json.dumps(response, ensure_ascii=False))
 
 
