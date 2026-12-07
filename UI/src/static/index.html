@@ -14,7 +14,6 @@
             <button type="button" class="nav-btn" data-pane="logit-content"><b>1</b>Logit lens</button>
             <button type="button" class="nav-btn" data-pane="patch-content"><b>2</b>Patching</button>
             <button type="button" class="nav-btn" data-pane="attention-content"><b>3</b>Attention</button>
-            <button type="button" class="nav-btn" data-pane="code-content"><b>4</b>Live code</button>
             <div id="model-picker">
                 <label for="model-select">Model</label>
                 <select id="model-select"></select>
@@ -240,8 +239,6 @@
       <h3>Attention</h3><p>Find a head with one large weight. What would it take to show that token matters?</p><a class="learn-btn learn-slot-link" href="?tab=attention&amp;model=qwen3&amp;prompt=The+capital+of+France+is">Try attention →</a></div>
     <div class="learn-slot" id="learn-slot-patch"><span class="learn-badge"><svg class="learn-icon" viewBox="0 0 20 20"><path d="M3 6h14M3 14h14M10 6v8M7.5 11.5L10 14l2.5-2.5"/></svg></span>
       <h3>Patching</h3><p>Write two prompts that differ in one token. Where will the patch carry the answer across?</p><a class="learn-btn learn-slot-link" href="?tab=patch&amp;model=qwen3&amp;source=The+capital+of+France+is&amp;target=The+capital+of+Italy+is&amp;source_pos=3&amp;target_pos=3&amp;layer=19">Try patching →</a></div>
-    <div class="learn-slot" id="learn-slot-code"><span class="learn-badge"><svg class="learn-icon" viewBox="0 0 20 20"><path d="M7 6l-4 4 4 4M13 6l4 4-4 4M11 4l-2 12"/></svg></span>
-      <h3>Live code</h3><p>Change the code behind a figure and run it again. What do you expect to change?</p><a class="learn-btn learn-slot-link" href="?tab=code">Open live code →</a></div>
   </div></div>
 </section>
 
@@ -307,7 +304,7 @@
                     <label for="patch-target-prompt">Target prompt</label>
                     <input type="text" id="patch-target-prompt" maxlength="500" placeholder="e.g. The capital of Italy is" value="The capital of Italy is" required>
                     <div class="form-buttons">
-                        <button type="button" id="patch-prepare" class="btn-secondary">Check base predictions</button>
+                        <button type="button" id="patch-prepare" class="btn-secondary">Tokenize</button>
                     </div>
                     <div class="form-row">
                         <label for="patch-source-position-input">Source token</label>
@@ -328,7 +325,7 @@
                 <a class="demo-learn-link" href="?tab=learn&amp;section=s6">How to read this: section 6, activation patching →</a>
             </div>
             <div class="demo-content">
-                <p id="patch-empty" class="empty-state">Enter a source and a target prompt and press Check base predictions. Then pick the tokens to patch and press Run.</p>
+                <p id="patch-empty" class="empty-state">Enter a source and a target prompt and press Tokenize. Then pick the tokens to patch and press Run.</p>
                 <div id="patch-prompt-display-box" class="inactive">
                     <div id="patch-source-prompt-display">
                         <span class="prompt-label">Source prompt</span><span class="prompt-tokens"></span>
@@ -399,17 +396,5 @@
             </div>
         </div>
 
-        <!-- ============ 4: Live code (live_code.css): placeholder ============ -->
-        <div id="code-content" class="content-pane inactive">
-            <div class="demo-info">
-                <h2 class="demo-title">Live code</h2>
-                <p class="demo-intro">The project's live code editing demo will go here.</p>
-            </div>
-            <div class="demo-content placeholder-slot">
-                <h3>Live code editing</h3>
-                <p>Not designed yet. This page is reserved for the required live code demo.</p>
-                <div class="placeholder-tag">Placeholder</div>
-            </div>
-        </div>
     </body>
 </html>

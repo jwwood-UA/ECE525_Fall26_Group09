@@ -1,7 +1,7 @@
 /* Shared by every page: color tokens, the app shell (navbar, panes, cards), forms,
    and the token x layer grid, color bar and attention arcs used by several demos.
-   Page-specific styles live in learn.css, logit_lens.css, patching.css,
-   attention.css and live_code.css (all imported by index.css). */
+   Page-specific styles live in learn.css, logit_lens.css, patching.css and
+   attention.css (all imported by index.css). */
 
 /* ---------- Tokens (from the walkthrough's design) ---------- */
 :root {

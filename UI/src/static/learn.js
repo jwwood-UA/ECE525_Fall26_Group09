@@ -104,17 +104,35 @@ function table(head, rows, right) {
   t.append(h("tbody", {}, rows.map(r => h("tr", {}, r.map((c, i) => h("td", { class: right && right.includes(i) ? "learn-right" : "" }, c))))));
   return h("div", { class: "learn-scroll" }, t);
 }
-function devView(host, file, code) {
+/* Token id of a token text in this run (learn_data.json token_ids: Qwen3 tokenizer) */
+const tid = t => D.token_ids[t];
+/* Every backend response ends with compute_seconds; the saved run has no timing */
+const SECS = "@compute_seconds";
+const SECS_TEXT = "…    // server time in seconds, varies by run";
+/* What the live demos send instead of the operations shown in Figures 3, 5 and 6 */
+const ATTENTION_TAB_NOTE = `The <a href="?tab=attention">Attention</a> tab sends <code>{"operation": "attention_flow", "model", "prompt"}</code>: ` +
+  `every reading position at once, with <code>attention_weights</code> (averaged over heads) and <code>attention_flow</code> ` +
+  `(weight × size of the value each token passes on), each <code>[block][query][key ≤ query]</code>.`;
+const PATCH_TAB_NOTE = `The <a href="?tab=patch">Patching</a> tab sends this <code>patch</code> request, then on a block click ` +
+  `<code>{"operation": "patch_detail", …, "layer"}</code>: the logit lens of the original and patched target runs, ` +
+  `how far each state moved, and the patched run's <code>attention_flow</code>.`;
+const asJSON = v =>(typeof v === "string" ? v : JSON.stringify(v, null, 2)).replaceAll(`"${SECS}"`, SECS_TEXT);
+
+/* request / response: one value, or an array of them for a figure built from several calls.
+   note: html shown under the run command (e.g. which operation the live demo sends). */
+function devView(host, file, code, note) {
   const req = h("pre"), resp = h("pre"), tbl = h("div");
   host.append(h("details", { class: "learn-dev" }, h("summary", {}, "Developer view"),
     h("div", { class: "learn-dev-grid" },
       h("div", {}, h("h4", {}, "Request"), req,
         h("p", { html: "Run: <code>python -m backend.main --request request.json</code>" }),
+        note ? h("p", { class: "learn-note", html: note }) : null,
         h("h4", {}, "Backend code · " + file), h("pre", {}, code)),
       h("div", {}, h("h4", {}, "Response (excerpt)"), resp, h("h4", {}, "Data in this figure"), tbl))));
+  const show = v => (Array.isArray(v) ? v : [v]).map(asJSON).join("\n\n");
   return { set(request, response, tableNode) {
-    req.textContent = JSON.stringify(request, null, 2);
-    resp.textContent = typeof response === "string" ? response : JSON.stringify(response, null, 2);
+    req.textContent = show(request);
+    resp.textContent = show(response);
     tbl.replaceChildren(tableNode);
   } };
 }
@@ -154,7 +172,7 @@ function autoplay(figure, start) {
 }
 
 
-/* ---------- top bar: active section, progress, expand all text ---------- */
+/* ---------- top bar: active section, progress ---------- */
 (function topbar() {
   const links = [...document.querySelectorAll(".learn-nav-group a")];
   const pane = $("learn-content");                            // the Learn pane scrolls, not the window
@@ -247,7 +265,8 @@ function autoplay(figure, start) {
         "probability": probabilities[token_id].item(),
     }, probabilities`);
   dev.set({ operation: "predict", model: "qwen3", prompt: D.prompt },
-    { model: "qwen3", prompt: D.prompt, tokens: T.map((t, i) => ({ position: i, token_id: t.id, text: t.text })), top1: { text: D.predict[0], probability: D.predict[1] } },
+    { model: "qwen3", prompt: D.prompt, tokens: T.map((t, i) => ({ position: i, token_id: t.id, text: t.text })),
+      top1: { token_id: tid(D.predict[0]), text: D.predict[0], probability: D.predict[1] }, compute_seconds: SECS },
     table(["Position", "Token", "Top prediction", "Probability", "Actual next token", "Its rank"],
       T.map((t, i) => { const c = D.lens[i][L - 1]; return [String(i), tok(t.text), tok(c.top[0][0]), pct(c.top[0][1]), tok(c.ref[0]), num(c.ref[1])]; }), [0, 3, 5]));
 })();
@@ -387,7 +406,8 @@ return {
     "query_position": query_position,
     "tokens": tokens,
     "weights": [layer[0, :, query_position, :].tolist() for layer in output.attentions],
-}`);
+    "compute_seconds": perf_counter() - start,
+}`, ATTENTION_TAB_NOTE);
   host.append(h("div", { class: "learn-controls" }, sw.btn, h("span", {}, h("span", { class: "learn-label" }, "Reading position "), qBox), sBlock, sHead),
     h("div", { class: "learn-split learn-even" },
       h("div", {}, h("p", { class: "learn-caption" }, "One head: where it reads from"), view, eq),
@@ -447,7 +467,7 @@ return {
     ring.setAttribute("x", x0 + st.l * cw - 2); ring.setAttribute("y", y0 + st.hd * ch - 2); ring.setAttribute("width", cw + 2); ring.setAttribute("height", ch + 2);
     eq.innerHTML = `<span class="learn-math">z</span> = ` + T.slice(0, st.q + 1).map((t, i) => `${w[i].toFixed(2)}·<span class="learn-math">v</span>(${tokHTML(t.text)})`).join(" + ");
     dev.set({ operation: "attention", model: "qwen3", prompt: D.prompt, query_position: st.q },
-      `{\n  "model": "qwen3",\n  "query_position": ${st.q},\n  "weights": [            // ${L} blocks × ${H} heads × ${N} positions\n    …\n    [                     // block ${st.l}\n      …\n      ${JSON.stringify(w)},   // head ${st.hd}\n      …\n    ],\n    …\n  ]\n}`,
+      `{\n  "model": "qwen3",\n  "query_position": ${st.q},\n  "tokens": [ … ${N} × {"position", "token_id", "text"} … ],\n  "weights": [            // ${L} blocks × ${H} heads × ${N} positions\n    …\n    [                     // block ${st.l}\n      …\n      ${JSON.stringify(w)},   // head ${st.hd}\n      …\n    ],\n    …\n  ],\n  "compute_seconds": ${SECS_TEXT}\n}`,
       table(["Head (block " + st.l + ")", ...T.map(t => vis(t.text))], D.attn[st.q][st.l].map((row, hd) => [String(hd), ...row.map((v, i) => i > st.q ? "masked" : v.toFixed(3))]), [0, 1, 2, 3, 4, 5]));
   }
   build();
@@ -537,10 +557,14 @@ for layer, hidden in enumerate(block_outputs):
     stat.innerHTML = `${tokHTML(ref)}: rank <strong>${num(here.ref[1])}</strong>, probability <strong>${pct(here.ref[2], here.ref[2] < 0.001 ? 4 : 1)}</strong>` +
       (st.l === L - 1 ? `<br><span class="learn-note">Last block: the distribution the model actually uses.</span>` : "");
 
-    const rec = { block_index: st.l, token_position: st.pos, predictions: here.top.map(([t, p], i) => ({ token: t, probability: p, rank: i + 1 })),
-      reference_token: { token: here.ref[0], rank: here.ref[1], probability: here.ref[2] } };
+    // The reference token is the next input token, or at the last position the generated one
+    const rec = { block_index: st.l, token_position: st.pos, target_token_position: st.pos + 1, generation_step: st.pos === LAST ? 0 : null,
+      predictions: here.top.map(([t, p], i) => ({ token_id: tid(t), token: t, probability: p, rank: i + 1 })),
+      reference_token: { token_id: tid(here.ref[0]), token: here.ref[0], rank: here.ref[1], probability: here.ref[2] } };
     dev.set({ operation: "logit_lens", model: "qwen3", prompt: D.prompt, top_k: 5, max_new_tokens: 1 },
-      `{\n  "method": "logit_lens", "n_layers": ${L}, "generated_text": ${JSON.stringify(D.generated)},\n  "results": [\n    …\n    ${JSON.stringify(rec, null, 2).replace(/\n/g, "\n    ")},\n    …\n  ]\n}`,
+      `{\n  "model": "qwen3", "method": "logit_lens", "top_k": 5, "n_layers": ${L},\n  "input_token_count": ${N}, "generated_text": ${JSON.stringify(D.generated)},\n` +
+      `  "tokens": [ … ${N + 1} × {"position", "token_id", "text", "source", "generation_step"} … ],\n` +
+      `  "results": [            // one per (position, block), position-major\n    …\n    ${JSON.stringify(rec, null, 2).replace(/\n/g, "\n    ")},\n    …\n  ],\n  "compute_seconds": ${SECS_TEXT}\n}`,
       table(["Block", "Top token", "Its probability", "Rank of " + vis(ref), "Probability of " + vis(ref)],
         cells.map((c, l) => [String(l), tok(c.top[0][0]), pct(c.top[0][1]), num(c.ref[1]), pct(c.ref[2], 2)]), [0, 2, 3, 4]));
   }
@@ -568,7 +592,7 @@ for layer, hidden in enumerate(block_outputs):
 "weights": [layer[0, :, query_position, :].tolist() for layer in output.attentions]
 
 # patching.py: probability of the source answer after patching one block
-results.append({"block_index": layer, **scores})`);
+results.append({"block_index": layer, **scores})`, ATTENTION_TAB_NOTE);
   const cw = 19, ch = 26, x0 = 76, y0 = 26, ys = y0 + N * ch + 44;
   svg.append(txt(x0, 14, "Attention weight from ·is to each token", { "font-size": 12.5, "font-weight": 600 }),
     txt(x0, ys - 10, `Probability of ${vis(P3.expected)} after replacing the state at the country position`, { "font-size": 12.5, "font-weight": 600 }), grid, cursor);
@@ -608,8 +632,12 @@ results.append({"block_index": layer, **scores})`);
     const e = P3.res[st.l];
     eBars.set([{ label: tok(P3.expected), v: e[2], cls: "learn-second", text: pct(e[2]) }], 1);
     eNote.innerHTML = `The target then answers ${tokHTML(e[0])}.`;
-    dev.set({ operation: "attention", model: "qwen3", prompt: D.prompt, query_position: LAST },
-      `{\n  "model": "qwen3",\n  "query_position": ${LAST},\n  "weights": [ … ${L} blocks × ${H} heads × ${N} positions … ]\n}`,
+    // Top grid: one attention request. Bottom row: the patch sweep at the country position.
+    dev.set([{ operation: "attention", model: "qwen3", prompt: D.prompt, query_position: LAST },
+             { operation: "patch", model: "qwen3", source_prompt: P3.source.prompt, target_prompt: P3.target.prompt, source_position: 3, target_position: 3 }],
+      [`// attention\n{\n  "model": "qwen3",\n  "query_position": ${LAST},\n  "tokens": [ … ],\n  "weights": [ … ${L} blocks × ${H} heads × ${N} positions … ],\n  "compute_seconds": ${SECS_TEXT}\n}`,
+       `// patch\n{\n  "model": ${JSON.stringify(D.model)},\n  "method": "residual_patching",\n  "answers": { "expected": {"token_id": ${tid(P3.expected)}, "text": ${JSON.stringify(P3.expected)}}, … },\n` +
+       `  "results": [\n    …\n    {"block_index": ${st.l}, "top1": {"token_id": ${tid(e[0])}, "text": ${JSON.stringify(e[0])}, "probability": ${e[1]}}, "expected_probability": ${e[2]}, …},\n    …\n  ],\n  "compute_seconds": ${SECS_TEXT}\n}`],
       table(["Block", ...T.map(t => vis(t.text)), "Patch → " + vis(P3.expected)], Array.from({ length: L }, (_, l) => [String(l), ...T.map((_, i) => stat[st.mode](l, i).toFixed(3)), pct(P3.res[l][2])]), [0, 1, 2, 3, 4, 5, 6]));
   }
   build();
@@ -644,7 +672,7 @@ for layer, vector in enumerate(vectors):
     output, _ = engine.forward(target_ids, patch=(layer, target_position, vector))
     top1, probabilities = engine.last_prediction(output)
     scores = _scores(top1, probabilities, original_id, expected_id)
-    results.append({"block_index": layer, **scores})`);
+    results.append({"block_index": layer, **scores})`, PATCH_TAB_NOTE);
   host.append(h("div", { class: "learn-controls" }, sw.btn, sBlock, h("span", {}, h("span", { class: "learn-label" }, "Patch at "), segBox)),
     h("div", { class: "learn-split learn-even" },
       h("div", {}, diagram, out.el, verdict),
@@ -691,9 +719,13 @@ for layer, vector in enumerate(vectors):
       l => `Patch after block ${l}<br>${esc(vis(exp))}: <b>${pct(r.res[l][2])}</b><br>${esc(vis(org))}: <b>${pct(r.res[l][3])}</b><br>top token: ${esc(vis(r.res[l][0]))}`);
 
     dev.set({ operation: "patch", model: "qwen3", source_prompt: r.source.prompt, target_prompt: r.target.prompt, source_position: p, target_position: p },
-      { method: "residual_patching", n_layers: L, answers: { original: { text: org }, expected: { text: exp } },
-        baseline: { top1: { text: r.target.top[0], probability: r.target.top[1] }, original_probability: r.base.orig, expected_probability: r.base.exp },
-        results: ["…", { block_index: st.l, top1: { text: res[0], probability: res[1] }, original_probability: res[3], expected_probability: res[2] }, "…"] },
+      { model: D.model, n_layers: L, method: "residual_patching",
+        source: { prompt: r.source.prompt, tokens: "…", position: p, top1: { token_id: tid(r.source.top[0]), text: r.source.top[0], probability: r.source.top[1] } },
+        target: { prompt: r.target.prompt, tokens: "…", position: p, top1: { token_id: tid(r.target.top[0]), text: r.target.top[0], probability: r.target.top[1] } },
+        answers: { original: { token_id: tid(org), text: org }, expected: { token_id: tid(exp), text: exp }, same_token: org === exp },
+        baseline: { top1: { token_id: tid(r.target.top[0]), text: r.target.top[0], probability: r.target.top[1] }, original_probability: r.base.orig, expected_probability: r.base.exp },
+        results: ["…", { block_index: st.l, top1: { token_id: tid(res[0]), text: res[0], probability: res[1] }, original_probability: res[3], expected_probability: res[2] }, "…"],
+        compute_seconds: SECS },
       table(["Block", "Top token", "Probability of " + vis(exp), "Probability of " + vis(org)], r.res.map((row, l) => [String(l), tok(row[0]), pct(row[2], 2), pct(row[3], 2)]), [0, 2, 3]));
   }
   render();

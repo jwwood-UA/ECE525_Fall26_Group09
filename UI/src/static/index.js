@@ -218,7 +218,6 @@ const TABS = {
     logit: "logit-content",
     patch: "patch-content",
     attention: "attention-content",
-    code: "code-content",
 };
 const tab_of_pane = (pane_id) => Object.keys(TABS).find(tab => TABS[tab] === pane_id);
 
