@@ -253,9 +253,10 @@
     margin: 0;
     padding: 0;
     vertical-align: top;
+    font-size: 12pt;
 }
 
-#logit-prompt {
+#logit-prompt, #patch-source-prompt, #patch-target-prompt {
     height: 100px;
     margin-bottom: 9px;
 }
@@ -286,6 +287,21 @@
     border-radius: 5px;
     text-align:left;
     padding: 0 10px;
+}
+
+/* Model selector: pushed to the right end of the navbar */
+#model-picker {
+    margin-left: auto;
+    margin-right: 10px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font: 13px system-ui, sans-serif;
+}
+
+#model-select {
+    font: inherit;
+    padding: 2px 4px;
 }
 
 .nav-btn.nav-selected {
@@ -371,7 +387,7 @@ body {
 }
 
 /* ---------- Prompt form ---------- */
-#logit-form {
+#logit-form, #patching-form {
     display: flex;
     flex-direction: column;
     align-items: stretch;
@@ -382,17 +398,31 @@ body {
     text-align: left;
 }
 
-#logit-form label {
+#logit-form label, #patching-form label {
     color: #374151;
 }
 
-#logit-run {
+/* Label and token selector side by side on their own line */
+#patching-form .patch-token-row, #patching-form .patch-layer-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    text-align: left;                   /* override .demo-info div centering */
+}
+
+#patching-form .patch-token-row select, #patching-form .patch-layer-row select {
+    flex: 1;
+    min-width: 0;
+    font: inherit;
+}
+
+#logit-run, #patch-prepare, #patch-run {
     padding: 6px 12px;
     font: inherit;
     cursor: pointer;
 }
 
-#logit-run:disabled {
+#logit-run:disabled, #patch-prepare:disabled, #patch-run:disabled {
     cursor: progress;
     opacity: 0.6;
 }
@@ -402,7 +432,7 @@ body {
     color: #656565;
     font-weight: 400;
 }
-.grid .cell.dark .ws:not(.true-next-token-banner .ws) {
+.grid .cell.dark .ws:not(.true-next-token-banner .ws) .ws:not(.was-banner .ws){
     color: #e5e5e5;
 }
 
@@ -411,4 +441,245 @@ body {
     white-space: pre-wrap;
     word-break: break-all;
     text-overflow: clip;
+}
+
+.prompt-token {
+    font-family: ui-monospace, Consolas, monospace;
+    border: dashed 1px grey;
+    margin: 0 2px;
+    white-space: pre;
+}
+
+/* ---------- Patching prompt display (above the grid) ---------- */
+
+#patch-content .demo-content {
+    flex-direction: column;          /* prompt lines stacked above the grid */
+}
+
+#patch-prompt-display-box {
+    position: relative;              /* the arrow SVG is positioned inside it */
+    flex: none;
+    /* Two columns (labels | tokens), centered as a block. Labels align left;
+       each token row is centered in its column, so both share a centerline */
+    display: grid;
+    grid-template-columns: max-content max-content;
+    justify-content: safe center;    /* "safe": stays scrollable if wider than the box */
+    align-items: center;
+    row-gap: 26px;                   /* room for the arrow between the two lines */
+    padding: 6px 4px;
+    overflow-x: auto;                /* never wrap; scroll if the window is very narrow */
+}
+
+#patch-source-prompt-display, #patch-target-prompt-display {
+    display: contents;               /* its label and token row become the grid's cells */
+}
+
+.prompt-tokens {
+    justify-self: center;
+    display: flex;
+    align-items: center;
+    flex-wrap: nowrap;
+    white-space: nowrap;
+}
+
+.prompt-label {
+    flex: none;
+    width: 8.5em;                    /* same width on both lines so tokens line up */
+    font-weight: 600;
+}
+
+.prompt-ellipsis {
+    color: #888;
+    margin: 0 4px;
+}
+
+.prompt-token.patch-position {
+    border: solid 2px #1d4ed8;
+    background: color-mix(in oklab, #1d4ed8 15%, white);
+}
+
+/* ---------- Patching results (below the prompts) ---------- */
+
+/* Fixed width (not min-content) so wide grids can't stretch the page;
+   each grid scrolls sideways inside its own box instead */
+#patch-content .demo-content {
+    width: 75%;
+    min-width: 0;
+}
+
+#patch-results {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+    min-height: 0;
+    overflow-x: hidden;              /* only the grids scroll sideways */
+    overflow-y: auto;
+}
+
+#patch-results .grid-scroll {
+    flex: none;
+    align-self: flex-start;          /* as wide as the grid, up to the space available */
+    max-width: 100%;
+    position: relative;              /* the attention-arc SVG is positioned inside it */
+}
+
+#patch-detail {
+    min-width: 0;
+}
+
+.patch-detail-row {
+    display: flex;
+    gap: 12px;
+    min-width: 0;
+}
+
+.patch-detail-row .grid-scroll {
+    flex: 0 1 auto;                  /* shrink and scroll so the color bar stays visible */
+    min-width: 0;
+}
+
+.patch-colorbar-box {
+    flex: none;
+}
+
+.patch-arcs-label {
+    display: block;
+    font: 12px system-ui, sans-serif;
+    color: #444;
+    margin: 2px 0 4px 0;
+}
+
+svg.attn-arcs {
+    position: absolute;
+    left: 0;
+    top: 0;
+    z-index: 0;                      /* above the cells, below the sticky headers */
+    pointer-events: none;
+}
+
+svg.attn-arcs path {
+    fill: none;
+}
+
+svg.attn-arcs path.arc-patched { stroke: #d97706; }   /* attention TO the patched token */
+svg.attn-arcs path.arc-selected { stroke: #1d4ed8; }  /* what the selected cell attends to */
+
+svg.attn-arcs marker path {
+    stroke: none;
+}
+
+svg.attn-arcs marker.arc-patched path { fill: #d97706; }
+svg.attn-arcs marker.arc-selected path { fill: #1d4ed8; }
+
+#patch-detail-grid td[data-l] {
+    cursor: pointer;
+}
+
+/* The cell whose incoming attention is drawn in blue */
+.grid td.arc-source {
+    box-shadow: inset 0 0 0 3px #1d4ed8;
+}
+
+/* "Patching each layer…" while a request runs */
+#patch-status {
+    flex: none;
+    font: italic 13px system-ui, sans-serif;
+    color: #1d4ed8;
+    padding: 4px 0;
+    animation: patch-status-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes patch-status-pulse {
+    50% { opacity: 0.4; }
+}
+
+#patch-summary {
+    font: 14px system-ui, sans-serif;
+}
+
+#patch-summary .tok, .patch-colorbar-label .tok, .grid th .tok {
+    font-family: ui-monospace, Consolas, monospace;
+    white-space: pre;
+}
+
+.patch-warning {
+    margin-top: 4px;
+    padding: 4px 8px;
+    border-left: 3px solid #d97706;
+    background: #fef3c7;
+}
+
+.patch-section-title {
+    font: 600 14px system-ui, sans-serif;
+    margin: 6px 0 0 0;
+}
+
+.row-note {
+    color: #888;
+    font-size: 11px;
+}
+
+.grid .sweep-col {
+    cursor: pointer;
+}
+
+.grid thead th.detail-col {
+    background: #1d4ed8;
+    color: #fff;
+}
+
+.grid td.detail-col {
+    box-shadow: inset 2px 0 0 #1d4ed8, inset -2px 0 0 #1d4ed8;
+}
+
+/* Detail grid: cells the patch cannot reach */
+.grid td.unaffected .cell {
+    opacity: 0.35;
+}
+
+/* The cell that was overwritten with the source vector */
+.grid td.patch-site {
+    box-shadow: inset 0 0 0 3px #d97706;
+}
+
+.was-banner {
+    color: #000;
+    padding: 0 5px;
+    border-radius: 8px;
+    background: #fde68a;
+    font-size: 11px;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.patch-colorbar-box {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font: 12px system-ui, sans-serif;
+}
+
+.patch-colorbar-box .colorbar {
+    flex: 1;
+}
+
+svg.patch-arrow {
+    position: absolute;
+    left: 0;
+    top: 0;
+    pointer-events: none;
+}
+
+svg.patch-arrow path {
+    fill: none;
+    stroke: #1d4ed8;
+    stroke-width: 2;
+    stroke-linejoin: round;
+}
+
+svg.patch-arrow marker path {   /* arrowhead: overrides the line style above */
+    fill: #1d4ed8;
+    stroke: none;
 }

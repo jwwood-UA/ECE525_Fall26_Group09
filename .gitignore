@@ -16,3 +16,6 @@ TODO.md
 # Generated backend outputs (keep request examples)
 backend/*_output.json
 backend/output.json
+
+# Latency Analysis
+latency_plots/

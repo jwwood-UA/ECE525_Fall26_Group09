@@ -3,14 +3,14 @@
     <head>
         <meta charset="utf-8">
         <link rel="stylesheet" href="index.css">
-        <script src="index.js"></script>
+        <script type="module" src="index.js"></script>
     </head>
     <body>
         <div id="navbar">
-            <div class="nav-btn nav-selected">
+            <div class="nav-btn" data-pane="logit-content">
                 <h1>1: Logits</h1>
             </div>
-            <div class="nav-btn">
+            <div class="nav-btn nav-selected" data-pane="patch-content">
                 <h1>2: Patching</h1>
             </div>
             <div class="nav-btn">
@@ -22,8 +22,12 @@
             <div class="nav-btn">
                 <h1>5:         </h1>
             </div>
+            <div id="model-picker">
+                <label for="model-select">Model</label>
+                <select id="model-select"></select>
+            </div>
         </div>
-        <div id="logit-content" class="content-pane">
+        <div id="logit-content" class="content-pane inactive">
             <div id="logit-popup" class="inactive"></div>
             <div class="demo-info">
                 <div>
@@ -74,30 +78,68 @@
                 <div class="colorbar" id="logit-colorbar"></div>
             </div>
         </div>
-        <div id="patch-content" class="content-pane inactive">
+        <div id="patch-content" class="content-pane">
             <div class="demo-info">
                 <div>
                     
                 </div>
                 <div>
                     <form id="patching-form">
-                        <input type="text" id="patch-source-prompt" maxlength="500" placeholder="Enter a prompt, e.g. The Eiffel Tower is in" required>
-                        <input type="text" id="patch-source-prompt" maxlength="500" placeholder="Enter a second prompt, e.g. The Tokyo Tower is in" required>
-                        <button type="submit" id="patch-prepare">Check Base Predictions</button>
-                        <label for="patch-source-position-input">Source Token: </label>
-                        <select id="patch-source-position-input" name="patch-source">
-                        </select>
-                        <label for="patch-target-position-input">Target Token: </label>
-                        <select id="patch-target-position-input" name="patch-target">
-                        </select>
-                        <button type="submit" id="patch-run">Run</button>
+                        <input type="text" id="patch-source-prompt" maxlength="500" placeholder="Enter a prompt, e.g. The Eiffel Tower is in" value="The Eiffel Tower is in the city of" required>
+                        <input type="text" id="patch-target-prompt" maxlength="500" placeholder="Enter a second prompt, e.g. The Tokyo Tower is in" value="The Tokyo Tower is in the city of" required>
+                        <button type="button" id="patch-prepare">Check Base Predictions</button>
+                        <div class="patch-token-row">
+                            <label for="patch-source-position-input">Source Token:</label>
+                            <select id="patch-source-position-input" name="patch-source" disabled>
+                            </select>
+                        </div>
+                        <div class="patch-token-row">
+                            <label for="patch-target-position-input">Target Token:</label>
+                            <select id="patch-target-position-input" name="patch-target" disabled>
+                            </select>
+                        </div>
+                        <div class="patch-layer-row">
+                            <label for="patch-layer-input">Detailed Layer:</label>
+                            <select id="patch-layer-input" name="patch-layer" disabled>
+                            </select>
+                        </div>
+                        <button type="submit" id="patch-run" disabled>Run</button>
                     </form>
                 </div>
             </div>
             <div class="demo-content">
-                <div class="grid-scroll">
-                    <table class="grid">
-                    </table>
+                <div id="patch-prompt-display-box">
+                    <div id="patch-source-prompt-display">
+                        <span class="prompt-label">Source Prompt:</span><span class="prompt-tokens"></span>
+                    </div>
+                    <div id="patch-target-prompt-display">
+                        <span class="prompt-label">Target Prompt:</span><span class="prompt-tokens"></span>
+                    </div>
+                </div>
+                <hr width="100%" color="black" size="2px" align="center" />
+                <div id="patch-status" class="inactive"></div>
+                <div id="patch-results" class="inactive">
+                    <div id="patch-summary"></div>
+                    <h3 class="patch-section-title">Patch at each layer: final prediction</h3>
+                    <div class="grid-scroll">
+                        <table class="grid" id="patch-sweep-grid"></table>
+                    </div>
+                    <div id="patch-detail" class="inactive">
+                        <h3 class="patch-section-title" id="patch-detail-title"></h3>
+                        <label class="patch-arcs-label">
+                            <input type="checkbox" id="patch-arcs-toggle" checked>
+                            Show information read from the patched token (arc thickness = share of information moved by attention). Click a cell to see where its information comes from.
+                        </label>
+                        <div class="patch-detail-row">
+                            <div class="grid-scroll">
+                                <table class="grid" id="patch-detail-grid"></table>
+                            </div>
+                            <div class="patch-colorbar-box">
+                                <div class="patch-colorbar-label" id="patch-colorbar-label"></div>
+                                <div class="colorbar" id="patch-colorbar"></div>
+                            </div>
+                        </div>
+                    </div>
                 </div>
             </div>
         </div>

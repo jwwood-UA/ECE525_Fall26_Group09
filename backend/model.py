@@ -96,3 +96,7 @@ class ModelWrapper:
     def __getattr__(self, name):
         # Only called when normal lookup fails
         return getattr(self.engine, name)
+
+    def _project(self, raw):
+        """Logit lens: decode residuals with the model's final norm and output head."""
+        return self.model.lm_head(self.final_norm(raw))

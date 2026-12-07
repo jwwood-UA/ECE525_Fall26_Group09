@@ -53,9 +53,6 @@ class LogitLens(ModelWrapper):
             raise RuntimeError("Failed to capture every block")
         return output, residuals
 
-    def _project(self, raw):
-        return self.model.lm_head(self.final_norm(raw))
-
     def analyze(self, prompt, max_new_tokens=1, model=None, top_k=5):
         """Return JSON-safe predictions for every prompt and generated position.
 
