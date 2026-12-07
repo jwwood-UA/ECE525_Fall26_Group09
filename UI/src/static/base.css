@@ -89,8 +89,9 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
 .nav-btn:hover { background: var(--wash); color: var(--ink); }
 .nav-btn.nav-selected { background: var(--accent); color: var(--on-accent); }
 
+#navbar:has(.nav-selected[data-pane="learn-content"]) { display: none; }
+
 /* Model selector: pushed to the right end of the navbar */
-.nav-selected[data-pane="learn-content"] ~ #model-picker { display: none; }
 #model-picker {
     margin-left: auto;
     display: flex;

@@ -270,6 +270,9 @@ const init_tabs = () => {
         const btn = e.target.closest(".nav-btn");
         if (!btn) return;
         show_tab(btn);
+        if (btn.dataset.pane === "learn-content") {
+            document.getElementById("learn-content").scrollTo({ top: 0, behavior: "instant" });
+        }
         history.pushState(null, "", `?tab=${tab_of_pane(btn.dataset.pane)}`);
     });
     document.addEventListener("click", (e) => {

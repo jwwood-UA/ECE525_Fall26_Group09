@@ -51,7 +51,10 @@ nav.top .wrap { display: flex; align-items: center; gap: 20px; height: 56px; }
 
 /* ---------- hero ---------- */
 .hero { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 56px; align-items: center; padding: 64px 0 36px; }
-.authors { margin: 18px 0 0; color: var(--ink2); }
+.authors { margin: 18px 0 0; color: var(--ink); font-size: 16px; font-weight: 600; }
+.authors a { color: inherit; text-decoration-color: var(--axis); text-underline-offset: .2em; }
+.authors a:hover { color: var(--accent); }
+.affiliation { display: block; margin-top: 2px; color: var(--ink2); font-size: 14px; font-weight: 400; }
 .references { margin: 64px 0; border-top: 1px solid var(--grid); padding-top: 24px; }
 .references ol { padding-left: 1.6em; }
 .references li { margin-bottom: .55em; }
@@ -80,7 +83,8 @@ nav.top .wrap { display: flex; align-items: center; gap: 20px; height: 56px; }
 
 .road { display: grid; grid-template-columns: 3fr 3fr 1.25fr; gap: 16px; margin-bottom: 8px; }
 .lane { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 16px 18px 18px; }
-.lane .lv { font-size: 12.5px; letter-spacing: .05em; text-transform: uppercase; color: var(--ink2); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.lane .lv { font-size: 12.5px; letter-spacing: .05em; text-transform: uppercase; color: var(--ink2); display: grid; gap: 2px; }
+.lane .lv > div { display: flex; align-items: center; gap: 8px; }
 .lane .lv b { color: var(--ink); letter-spacing: 0; text-transform: none; font-size: 15px; }
 .stops { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; margin-top: 16px; position: relative; }
 .stops::before { content: ""; position: absolute; top: 21px; left: 0; right: 0; height: 2px; background: var(--grid); }
@@ -211,11 +215,12 @@ table.d td.r, table.d th.r { text-align: right; }
 .scroll { overflow: auto; max-height: 260px; }
 
 #s7 { padding-bottom: 80px; }
-.slots { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+.slots { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; }
 .slot { border: 2px dashed var(--axis); border-radius: 16px; padding: 20px 22px; min-height: 220px; display: flex; flex-direction: column; gap: 6px; }
 .slot .badge { width: 42px; height: 42px; border-radius: 12px; background: var(--tint); color: var(--s1); display: grid; place-items: center; margin-bottom: 6px; }
 .slot h3 { font-size: 17px; margin: 0; }
 .slot p { font-size: 14px; color: var(--ink2); margin: 0; line-height: 1.5; }
+.slot-link { margin-top: auto; align-self: flex-start; font-size: 14px; padding: 8px 16px; }
 .slot .tag { margin-top: auto; padding-top: 10px; font-size: 11.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--ink2); }
 
 #tip { position: fixed; z-index: 50; pointer-events: none; background: var(--ink); color: var(--surface); font-size: 12.5px; line-height: 1.4; padding: 6px 9px; border-radius: 6px; max-width: 260px; opacity: 0; transition: opacity .08s; font-variant-numeric: tabular-nums; }
@@ -262,6 +267,7 @@ footer { margin: 72px 0 60px; padding-top: 18px; border-top: 1px solid var(--gri
     <h1>How Does a Transformer Predict the Next Token?<span>From the Residual Stream to Causal Intervention</span></h1>
     <p class="authors" aria-label="Authors">
       <a href="https://yuqipeng77.github.io/">Yuqi Peng</a> · Author 2 · Author 3
+      <span class="affiliation">University of Arizona</span>
     </p>
     <div class="cta"><a class="btn" href="#s1">Start with the model →</a></div>
   </div>
@@ -287,19 +293,19 @@ footer { margin: 72px 0 60px; padding-top: 18px; border-top: 1px solid var(--gri
 </div>
 
 <div class="road" aria-label="Roadmap">
-  <div class="lane"><div class="lv"><span class="dots"><i class="on"></i><i></i><i></i></span><b>Beginner</b> Remember &amp; understand</div>
+  <div class="lane"><div class="lv"><div><span class="dots"><i class="on"></i><i></i><i></i></span><b>Beginner</b></div><span>Remember &amp; understand</span></div>
     <div class="stops">
       <a class="stop" href="#s1"><span class="c"><svg class="ico" viewBox="0 0 20 20"><path d="M3 10h14M13 6l4 4-4 4"/></svg></span>1 · Model<small>text to probabilities</small></a>
       <a class="stop" href="#s2"><span class="c"><svg class="ico" viewBox="0 0 20 20"><path d="M3 7h14M7 7v6h6V7M10 13v4"/></svg></span>2 · Residual stream<small>blocks add, never overwrite</small></a>
       <a class="stop" href="#s3"><span class="c"><svg class="ico" viewBox="0 0 20 20"><path d="M4 14c0-7 12-7 12 0M4 14h.01M16 14h.01M10 14h.01"/></svg></span>3 · Attention<small>reading across positions</small></a>
     </div></div>
-  <div class="lane"><div class="lv"><span class="dots"><i class="on"></i><i class="on"></i><i></i></span><b>Intermediate</b> Apply &amp; analyze</div>
+  <div class="lane"><div class="lv"><div><span class="dots"><i class="on"></i><i class="on"></i><i></i></span><b>Intermediate</b></div><span>Apply &amp; analyze</span></div>
     <div class="stops">
       <a class="stop" href="#s4"><span class="c"><svg class="ico" viewBox="0 0 20 20"><circle cx="8.5" cy="8.5" r="5"/><path d="M12.5 12.5L17 17M6.5 8.5h4"/></svg></span>4 · Logit lens<small>read the answer early</small></a>
       <a class="stop" href="#s5"><span class="c"><svg class="ico" viewBox="0 0 20 20"><rect x="3" y="3" width="6" height="6" rx="1"/><rect x="11" y="3" width="6" height="6" rx="1"/><rect x="3" y="11" width="6" height="6" rx="1"/><rect x="11" y="11" width="6" height="6" rx="1"/></svg></span>5 · Weights<small>what a weight explains</small></a>
       <a class="stop" href="#s6"><span class="c"><svg class="ico" viewBox="0 0 20 20"><path d="M3 6h14M3 14h14M10 6v8M7.5 11.5L10 14l2.5-2.5"/></svg></span>6 · Patching<small>swap a state, test the cause</small></a>
     </div></div>
-  <div class="lane"><div class="lv"><span class="dots"><i class="on"></i><i class="on"></i><i class="on"></i></span><b>Advanced</b> Evaluate &amp; create</div>
+  <div class="lane"><div class="lv"><div><span class="dots"><i class="on"></i><i class="on"></i><i class="on"></i></span><b>Advanced</b></div><span>Evaluate &amp; create</span></div>
     <div class="stops">
       <a class="stop" href="#s7"><span class="c"><svg class="ico" viewBox="0 0 20 20"><path d="M8 3h4M9 3v5l-4.5 7.5A1 1 0 005.4 17h9.2a1 1 0 00.9-1.5L11 8V3"/></svg></span>7 · Your experiments<small>your own prompts</small></a>
     </div></div>
@@ -452,11 +458,11 @@ footer { margin: 72px 0 60px; padding-top: 18px; border-top: 1px solid var(--gri
     <p class="q">Each demo opens on this page's example (Qwen3, France and Italy). Start the local app on port 8000 to run them.</p></div>
   <div class="main"><div class="slots">
     <div class="slot" id="slot-lens"><span class="badge"><svg class="ico" viewBox="0 0 20 20"><circle cx="8.5" cy="8.5" r="5"/><path d="M12.5 12.5L17 17M6.5 8.5h4"/></svg></span>
-      <h3>Logit lens</h3><p>At which block will your answer enter the top five?</p><a class="btn slot-link" href="http://localhost:8000/?tab=logit&amp;model=qwen3&amp;prompt=The+capital+of+France+is">Open the logit lens →</a></div>
+      <h3>Logit lens</h3><p>At which block will your answer enter the top five?</p><a class="btn slot-link" href="http://localhost:8000/?tab=logit&amp;model=qwen3&amp;prompt=The+capital+of+France+is">Try logit lens →</a></div>
     <div class="slot" id="slot-attention"><span class="badge"><svg class="ico" viewBox="0 0 20 20"><path d="M4 14c0-7 12-7 12 0M4 14h.01M16 14h.01M10 14h.01"/></svg></span>
-      <h3>Attention</h3><p>Find a head with one large weight. What would it take to show that token matters?</p><a class="btn slot-link" href="http://localhost:8000/?tab=attention&amp;model=qwen3&amp;prompt=The+capital+of+France+is">Open the attention page →</a></div>
+      <h3>Attention</h3><p>Find a head with one large weight. What would it take to show that token matters?</p><a class="btn slot-link" href="http://localhost:8000/?tab=attention&amp;model=qwen3&amp;prompt=The+capital+of+France+is">Try attention →</a></div>
     <div class="slot" id="slot-patch"><span class="badge"><svg class="ico" viewBox="0 0 20 20"><path d="M3 6h14M3 14h14M10 6v8M7.5 11.5L10 14l2.5-2.5"/></svg></span>
-      <h3>Patching</h3><p>Write two prompts that differ in one token. Where will the patch carry the answer across?</p><a class="btn slot-link" href="http://localhost:8000/?tab=patch&amp;model=qwen3&amp;source=The+capital+of+France+is&amp;target=The+capital+of+Italy+is&amp;source_pos=3&amp;target_pos=3&amp;layer=19">Open patching →</a></div>
+      <h3>Patching</h3><p>Write two prompts that differ in one token. Where will the patch carry the answer across?</p><a class="btn slot-link" href="http://localhost:8000/?tab=patch&amp;model=qwen3&amp;source=The+capital+of+France+is&amp;target=The+capital+of+Italy+is&amp;source_pos=3&amp;target_pos=3&amp;layer=19">Try patching →</a></div>
     <div class="slot" id="slot-code"><span class="badge"><svg class="ico" viewBox="0 0 20 20"><path d="M7 6l-4 4 4 4M13 6l4 4-4 4M11 4l-2 12"/></svg></span>
       <h3>Live code</h3><p>Change the code behind a figure and run it again. What do you expect to change?</p><a class="btn slot-link" href="http://localhost:8000/?tab=code">Open live code →</a></div>
   </div></div>
