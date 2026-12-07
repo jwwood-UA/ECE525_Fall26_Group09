@@ -22,6 +22,11 @@ class LensRequest(BaseModel):
     max_new_tokens: int = Field(default=1, ge=0, le=1)
 
 
+class AttentionRequest(BaseModel):
+    prompt: str = Field(max_length=500)
+    model: str = Field(max_length=10, default="gpt2")
+
+
 class PatchRequest(BaseModel):
     operation: Literal["prepare", "patch", "patch_detail"] = "patch"
     model: str = Field(max_length=10, default="gpt2")
@@ -41,6 +46,11 @@ async def request_error(_req: Request, exc: ValueError):
 @app.post("/api/logit_lens")
 def logit_lens(req: LensRequest):
     return backend.run({"operation": "logit_lens", **req.model_dump()})
+
+
+@app.post("/api/attention")
+def attention(req: AttentionRequest):
+    return backend.run({"operation": "attention_flow", **req.model_dump()})
 
 
 @app.post("/api/patching")

@@ -1,0 +1,156 @@
+/* Logit lens page (tab 1): true-next-token banner in the cells and the Top-N popup.
+   The grid, color bar and form come from base.css. */
+
+/* Its grid and color bar sit directly in the results card (a row), like before a run */
+#logit-results {
+    display: contents;
+}
+
+/* Banner under each cell's prediction: the actual next token and its rank.
+   Orange marks the actual next token here and in the popup. */
+.true-next-token-banner {
+    margin: 0;
+    padding: 0 6px;
+    border-radius: 999px;
+    font-size: 11px;
+    color: var(--ink);
+    background: color-mix(in srgb, var(--s2) 18%, var(--surface));
+    border: 1px solid color-mix(in srgb, var(--s2) 55%, transparent);
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.grid td[data-pos] {
+    cursor: pointer;
+}
+
+/* Cell whose popup is pinned */
+.grid td.pinned {
+    outline: 2px solid var(--s2);
+    outline-offset: -2px;
+}
+
+/* ---------- Top-N popup ---------- */
+#logit-popup {
+    position: fixed;                  /* left/top set in JS, relative to the window */
+    z-index: 10;                      /* above the sticky headers */
+    pointer-events: none;             /* hover preview never blocks the grid */
+    width: 280px;
+    box-sizing: border-box;
+    padding: 12px 14px;
+    color: var(--ink);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    box-shadow: var(--shadow);
+    font-size: 12px;
+    line-height: 1.4;
+}
+
+#logit-popup.pinned {
+    pointer-events: auto;             /* pinned: clicks on it don't fall through to cells */
+    border-color: var(--s2);
+}
+
+.popup-title {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.popup-sub {
+    font-size: 11px;
+    font-weight: 400;
+    color: var(--ink2);
+}
+
+.popup-rows {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.popup-row {
+    display: grid;
+    grid-template-columns: 38px 92px 1fr 50px;   /* rank | token | bar | pct */
+    align-items: center;
+    gap: 6px;
+    padding: 2px 4px;
+    border-radius: 6px;
+}
+
+.popup-row.hit {
+    background: color-mix(in srgb, var(--s2) 16%, var(--surface));   /* actual next token */
+}
+
+.popup-rank {
+    color: var(--ink2);
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+.popup-tok {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: pre;                 /* keep leading spaces */
+    padding: 0 4px;
+    border-radius: 4px;
+    background: var(--wash);
+    font-family: var(--mono);
+}
+
+/* In the popup rows, wrap long tokens instead of truncating so the full token is readable */
+.popup-row .popup-tok {
+    white-space: pre-wrap;
+    word-break: break-all;
+    text-overflow: clip;
+}
+
+.popup-bar-track {
+    height: 6px;
+    border-radius: 3px;
+    background: var(--grid);
+    overflow: hidden;
+}
+
+.popup-bar {
+    display: block;
+    height: 100%;
+    background: var(--s1);            /* same blue as the grid scale */
+}
+
+.popup-pct {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+.popup-sep {
+    height: 0;
+    margin: 4px 0;
+    border-top: 1px dashed var(--axis);
+}
+
+.popup-note {
+    margin-top: 8px;
+    font-size: 11px;
+    color: var(--ink2);
+}
+
+.popup-key {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    margin-right: 4px;
+    vertical-align: -1px;
+    border-radius: 3px;
+    background: color-mix(in srgb, var(--s2) 16%, var(--surface));
+    border: 1px solid var(--s2);
+}

@@ -1,0 +1,172 @@
+/* Activation patching page (tab 2): prompt display with the patch arrow, summary,
+   sweep grid and detail grid. Grid, color bar, arcs and form come from base.css. */
+
+/* Prompts above the results, the results stacked below */
+#patch-content .demo-content {
+    width: 100%;
+    flex-direction: column;
+    min-width: 0;
+}
+
+/* ---------- Prompt display (above the grid) ---------- */
+#patch-prompt-display-box {
+    position: relative;              /* the arrow SVG is positioned inside it */
+    flex: none;
+    /* Two columns (labels | tokens), centered as a block. Labels align left;
+       each token row is centered in its column, so both share a centerline */
+    display: grid;
+    grid-template-columns: max-content max-content;
+    justify-content: safe center;    /* "safe": stays scrollable if wider than the box */
+    align-items: center;
+    row-gap: 26px;                   /* room for the arrow between the two lines */
+    padding: 6px 4px 14px;
+    overflow-x: auto;                /* never wrap; scroll if the window is very narrow */
+    border-bottom: 1px solid var(--grid);
+}
+
+#patch-source-prompt-display, #patch-target-prompt-display {
+    display: contents;               /* its label and token row become the grid's cells */
+}
+
+.prompt-label {
+    flex: none;
+    width: 8.5em;                    /* same width on both lines so tokens line up */
+    font-weight: 600;
+}
+
+.prompt-tokens {
+    justify-self: center;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-wrap: nowrap;
+    white-space: nowrap;
+}
+
+/* Tokens as chips, like the walkthrough's */
+.prompt-token {
+    font-family: var(--mono);
+    font-size: 13px;
+    background: var(--wash);
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    padding: 1px 6px;
+    white-space: pre;
+}
+
+.prompt-token.patch-position {
+    border: 2px solid var(--s1);
+    background: var(--tint);
+    font-weight: 600;
+}
+
+.prompt-ellipsis {
+    color: var(--ink2);
+    margin: 0 4px;
+}
+
+svg.patch-arrow {
+    position: absolute;
+    left: 0;
+    top: 0;
+    pointer-events: none;
+}
+
+svg.patch-arrow path {
+    fill: none;
+    stroke: var(--s1);
+    stroke-width: 2;
+    stroke-linejoin: round;
+}
+
+svg.patch-arrow marker path {   /* arrowhead: overrides the line style above */
+    fill: var(--s1);
+    stroke: none;
+}
+
+/* ---------- Results (below the prompts) ---------- */
+#patch-results {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+    min-height: 0;
+    overflow-x: hidden;              /* only the grids scroll sideways */
+    overflow-y: auto;
+}
+
+#patch-results .grid-scroll {
+    flex: none;
+    align-self: flex-start;          /* as wide as the grid, up to the space available */
+    max-width: 100%;
+}
+
+#patch-summary .tok, #patch-colorbar-label .tok, .grid th .tok {
+    font-family: var(--mono);
+    white-space: pre;
+}
+
+.patch-warning {
+    margin-top: 6px;
+    padding: 6px 10px;
+    border-left: 3px solid var(--s2);
+    border-radius: 0 8px 8px 0;
+    background: color-mix(in srgb, var(--s2) 12%, var(--surface));
+}
+
+.row-note {
+    color: var(--ink2);
+    font-size: 11px;
+    font-weight: 400;
+}
+
+.grid .sweep-col {
+    cursor: pointer;
+}
+
+.grid thead th.detail-col {
+    background: var(--accent);
+    color: var(--on-accent);
+}
+
+.grid td.detail-col {
+    box-shadow: inset 2px 0 0 var(--accent), inset -2px 0 0 var(--accent);
+}
+
+#patch-detail {
+    min-width: 0;
+}
+
+.patch-detail-row {
+    display: flex;
+    gap: 12px;
+    min-width: 0;
+}
+
+.patch-detail-row .grid-scroll {
+    flex: 0 1 auto;                  /* shrink and scroll so the color bar stays visible */
+    min-width: 0;
+}
+
+/* Detail grid: cells the patch cannot reach */
+.grid td.unaffected .cell {
+    opacity: 0.35;
+}
+
+/* The cell that was overwritten with the source vector */
+.grid td.patch-site {
+    box-shadow: inset 0 0 0 3px var(--s2);
+}
+
+/* "was X": the clean run's top-1, when the patch changed it */
+.was-banner {
+    color: var(--ink);
+    padding: 0 6px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--s2) 18%, var(--surface));
+    border: 1px solid color-mix(in srgb, var(--s2) 55%, transparent);
+    font-size: 11px;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}

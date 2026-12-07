@@ -39,6 +39,8 @@ const fill_logit_lens = (logit_data) => {
     logit_grid += "</tbody>" // close table
 
     // fetch grid element and insert new table data
+    document.getElementById("logit-results").classList.remove("inactive");
+    document.getElementById("logit-empty").classList.add("inactive");
     const grid = document.querySelector('#logit-content .grid');
     grid.innerHTML = logit_grid;
     size_cells(grid);
@@ -179,6 +181,15 @@ export const run_lens = (prompt, N, throw_errors = false) => {
             run_btn.disabled = false;
             run_btn.textContent = "Run";
         });
+};
+
+// ---------- Links from the Learn page (?tab=logit&prompt=...&top_k=...) ----------
+
+export const open_logit_link = async (params) => {
+    if (!params.has("prompt")) return;
+    logit_prompt.value = params.get("prompt");
+    if (params.has("top_k")) logit_N_selector.value = params.get("top_k");
+    await run_lens(logit_prompt.value, read_N());
 };
 
 // ---------- Setup (called from index.js on DOMContentLoaded) ----------

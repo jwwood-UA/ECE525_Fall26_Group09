@@ -1,0 +1,456 @@
+/* Shared by every page: color tokens, the app shell (navbar, panes, cards), forms,
+   and the token x layer grid, color bar and attention arcs used by several demos.
+   Page-specific styles live in learn.css, logit_lens.css, patching.css,
+   attention.css and live_code.css (all imported by index.css). */
+
+/* ---------- Tokens (from the walkthrough's design) ---------- */
+:root {
+    color-scheme: light dark;
+    --page: #f6f7f9; --surface: #ffffff; --ink: #14161a; --ink2: #626770;
+    --grid: #e8eaee; --axis: #c3c7ce; --border: rgba(11,11,11,.09); --wash: #f1f3f6;
+    --s1: #257de0; --s2: #f47230; --mute: #c9cdd4; --accent: #1b64be; --on-accent: #ffffff; --tint: #e9f2fd;
+    --seq-lo: #eaf2fd; --seq-hi: #0e3d7e; --seq2-lo: #fdeee6; --seq2-hi: #a8400c;
+    --on-seq-hi: #ffffff;   /* text on the dark end of the sequential ramp */
+    --shadow: 0 1px 2px rgba(16,24,40,.04), 0 10px 30px rgba(16,24,40,.06);
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+    :root {
+        --page: #0b0c0e; --surface: #17191c; --ink: #eef0f3; --ink2: #9aa0a9;
+        --grid: #2b2e33; --axis: #474b52; --border: rgba(255,255,255,.10); --wash: #202328;
+        --s1: #338ced; --s2: #e76624; --mute: #474b52; --accent: #338ced; --on-accent: #0b0c0e; --tint: #172536;
+        --seq-lo: #1b2533; --seq-hi: #b6d5f8; --seq2-lo: #2b1e17; --seq2-hi: #f6b08c;
+        --on-seq-hi: #0b0c0e;
+        --shadow: 0 1px 2px rgba(0,0,0,.4), 0 10px 30px rgba(0,0,0,.35);
+    }
+}
+
+/* ---------- Page ---------- */
+
+/* The page is exactly the window height, so each pane has a definite height to fill
+   and grids scroll inside it instead of the page growing */
+html, body {
+    height: 100%;
+    margin: 0;
+}
+
+body {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background: var(--page);
+    color: var(--ink);
+    font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+a { color: var(--s1); }
+button, input, select { font: inherit; color: inherit; }
+button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible {
+    outline: 2px solid var(--s1);
+    outline-offset: 2px;
+}
+
+.inactive {
+    display: none !important;
+}
+
+/* ---------- Navbar: brand, page tabs, model selector ---------- */
+#navbar {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 56px;
+    padding: 0 20px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    position: relative;
+    z-index: 40;                       /* above the Learn page's own sticky bar */
+}
+
+.nav-brand {
+    font-weight: 700;
+    margin-right: 14px;
+    white-space: nowrap;
+}
+
+.nav-btn {
+    cursor: pointer;
+    background: none;
+    border: 0;
+    border-radius: 999px;
+    padding: 6px 14px;
+    font-size: 13.5px;
+    color: var(--ink2);
+    white-space: nowrap;
+    transition: background .2s, color .2s;
+}
+.nav-btn b { font-weight: 600; margin-right: 4px; }
+.nav-btn:hover { background: var(--wash); color: var(--ink); }
+.nav-btn.nav-selected { background: var(--accent); color: var(--on-accent); }
+
+/* Model selector: pushed to the right end of the navbar */
+#model-picker {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    color: var(--ink2);
+}
+
+/* ---------- Demo panes: controls card on the left, results card on the right ---------- */
+.content-pane {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 320px minmax(0, 1fr);
+    gap: 20px;
+    padding: 20px;
+    align-items: start;
+}
+
+.demo-info, .demo-content {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    box-shadow: var(--shadow);
+    max-height: 100%;
+    min-height: 0;
+    box-sizing: border-box;
+}
+
+.demo-info {
+    padding: 18px 20px;
+    overflow-y: auto;
+}
+
+.demo-title {
+    font-size: 20px;
+    line-height: 1.2;
+    letter-spacing: -.01em;
+    margin: 0 0 6px;
+}
+
+.demo-intro {
+    color: var(--ink2);
+    margin: 0 0 16px;
+}
+
+.demo-help {
+    color: var(--ink2);
+    font-size: 13px;
+    margin: 14px 0 0;
+}
+
+/* Back to the walkthrough section that explains this demo */
+.demo-learn-link {
+    display: inline-block;
+    margin-top: 16px;
+    font-size: 13px;
+    font-weight: 600;
+    text-decoration: none;
+}
+.demo-learn-link:hover { text-decoration: underline; }
+
+/* As wide as its content (grid + color bar), never wider than the column:
+   wide grids scroll sideways inside their own box */
+.demo-content {
+    justify-self: start;
+    width: max-content;
+    max-width: 100%;
+    display: flex;
+    gap: 14px;
+    padding: 16px;
+}
+
+/* Before the first run: what to do, in place of empty results */
+.empty-state {
+    color: var(--ink2);
+    padding: 24px;
+    margin: 0;
+    max-width: 46ch;
+}
+
+/* ---------- Forms ---------- */
+.demo-form {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.demo-form label {
+    font-size: 12.5px;
+    color: var(--ink2);
+    margin-top: 6px;
+}
+
+.demo-form input[type=text], .demo-form input[type=number], .demo-form select, #model-select {
+    background: var(--surface);
+    border: 1px solid var(--axis);
+    border-radius: 8px;
+    padding: 7px 10px;
+    min-width: 0;
+}
+
+#model-select { padding: 4px 8px; }
+
+/* Label and selector side by side on one line */
+.demo-form .form-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.demo-form .form-row label { flex: none; margin: 0; }
+.demo-form .form-row select { flex: 1; }
+
+.form-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 10px;
+}
+
+.btn-primary, .btn-secondary {
+    cursor: pointer;
+    border-radius: 999px;
+    padding: 8px 18px;
+    font-weight: 600;
+}
+.btn-primary { background: var(--accent); color: var(--on-accent); border: 0; }
+.btn-secondary { background: none; border: 1px solid var(--axis); }
+.btn-secondary:hover:not(:disabled) { background: var(--wash); }
+.btn-primary:disabled, .btn-secondary:disabled { cursor: not-allowed; opacity: .5; }
+
+.checkbox-label {
+    display: flex;
+    gap: 8px;
+    align-items: baseline;
+    font-size: 13px;
+    color: var(--ink2);
+}
+
+/* ---------- Token x layer grid (logit lens, patching, attention) ---------- */
+.grid-scroll {
+    flex: 0 1 auto;
+    min-width: 0;                      /* let the grid shrink and scroll instead of pushing the bar off */
+    box-sizing: border-box;
+    overflow: auto;                    /* both scrollbars, only when needed */
+    border: 1px solid var(--grid);
+    border-radius: 10px;
+    position: relative;                /* the attention-arc SVG is positioned inside it */
+}
+
+.grid {
+    --cell: 80px;
+    border-collapse: separate;         /* NOT collapse: borders vanish on sticky cells */
+    border-spacing: 0;
+    font: 13px system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+.grid th,
+.grid td {
+    padding: 0;
+    text-align: center;
+    white-space: nowrap;
+    border-right: 1px solid var(--grid);
+    border-bottom: 1px solid var(--grid);
+    background: var(--surface);        /* sticky cells need an opaque background */
+}
+
+/* Frozen first row */
+.grid thead th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: var(--wash);
+    color: var(--ink2);
+    font-weight: 600;
+    font-size: 12px;
+    padding: 4px 0;
+}
+
+/* Frozen first column */
+.grid tbody th {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background: var(--wash);
+    text-align: right;
+    padding: 0 10px;
+    font-weight: 600;
+}
+
+/* Corner cell: frozen both ways, sits above everything */
+.grid thead th:first-child {
+    left: 0;
+    z-index: 3;
+    padding: 4px 10px;
+}
+
+/* Every data cell (and its column header) is exactly --cell wide */
+.grid td,
+.grid thead th:not(:first-child) {
+    width: var(--cell);
+    min-width: var(--cell);
+}
+
+.grid .cell {
+    box-sizing: border-box;
+    width: var(--cell);
+    height: var(--cell);
+    padding: 6px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    color: var(--ink);
+}
+
+/* While measuring, let content decide the size */
+.grid.measuring .cell {
+    width: max-content;                /* intrinsic size, not the td's current (old) width */
+    height: max-content;
+}
+
+/* Truncate tokens that don't fit; popups and tooltips still show them in full */
+.grid .cell .tok {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* Tokens: monospace, leading spaces kept visible (" Paris" and "Paris" differ) */
+.tok {
+    font-family: var(--mono);
+    white-space: pre;
+}
+
+.grid .top-pred { font-weight: 600; }
+
+.grid .cell.dark { color: var(--on-seq-hi); }
+
+/* Visible whitespace glyphs (␣ space, ⇥ tab, ↵ newline): muted so they read as markers, not text */
+.ws {
+    color: var(--ink2);
+    font-weight: 400;
+}
+.grid .cell.dark .top-pred .ws { color: inherit; opacity: .7; }
+
+/* Clickable cells (patching detail, attention) */
+.grid td[data-l] { cursor: pointer; }
+
+/* A cell whose incoming attention is drawn */
+.grid td.arc-source { box-shadow: inset 0 0 0 3px var(--s1); }
+
+/* Empty gap on the left of a column that attention arcs enter (set by draw_arcs).
+   The cell's own color stays off the border, so the border shows as a gap. */
+.grid { --arc-gap: 40px; }
+.grid .arc-gap {
+    border-left: var(--arc-gap) solid transparent;
+    background-clip: padding-box !important;   /* cell colors are inline styles */
+}
+.grid thead th.arc-gap { border-left-color: var(--wash); }   /* the header row stays continuous */
+
+/* ---------- Color bar ---------- */
+.colorbar {
+    flex-shrink: 0;
+    align-self: stretch;               /* same height as the visible grid */
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    min-height: 160px;
+    padding: 4px 0 8px;
+    box-sizing: border-box;
+    font-size: 12px;
+    color: var(--ink2);
+}
+
+.colorbar-body {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    gap: 4px;
+}
+
+.colorbar-gradient {
+    width: 14px;
+    border-radius: 4px;
+    border: 1px solid var(--border);
+}
+
+.colorbar-ticks {
+    position: relative;
+    width: 32px;
+}
+
+.colorbar-tick {
+    position: absolute;
+    left: 0;
+    transform: translateY(50%);        /* center label on its value */
+    line-height: 1;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.colorbar-tick::before {               /* small tick mark next to the gradient */
+    content: "";
+    display: inline-block;
+    width: 4px;
+    height: 1px;
+    margin-right: 3px;
+    vertical-align: middle;
+    background: var(--axis);
+}
+
+/* Color bar with a title above it (patching detail, attention) */
+.colorbar-box {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    max-width: 110px;
+    font-size: 12px;
+    color: var(--ink2);
+}
+.colorbar-box .colorbar { flex: 1; }
+
+/* ---------- Attention arcs over a grid (drawn by draw_arcs in index.js) ---------- */
+svg.attn-arcs {
+    position: absolute;
+    left: 0;
+    top: 0;
+    z-index: 0;                        /* above the cells, below the sticky headers */
+    pointer-events: none;
+}
+svg.attn-arcs path { fill: none; }
+svg.attn-arcs marker path { stroke: none; }
+svg.attn-arcs path.arc-selected { stroke: var(--s1); }     /* what a selected cell reads */
+svg.attn-arcs marker.arc-selected path { fill: var(--s1); }
+svg.attn-arcs path.arc-patched { stroke: var(--s2); }      /* reads from the patched token */
+svg.attn-arcs marker.arc-patched path { fill: var(--s2); }
+
+/* ---------- Status line while a request runs ---------- */
+.run-status {
+    flex: none;
+    font-style: italic;
+    color: var(--s1);
+    animation: run-status-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes run-status-pulse {
+    50% { opacity: 0.4; }
+}
+
+.section-title {
+    font-size: 14px;
+    font-weight: 600;
+    margin: 6px 0 0;
+}
+
+@media (max-width: 900px) {
+    .content-pane { grid-template-columns: 1fr; overflow-y: auto; }
+    .nav-brand { display: none; }
+}

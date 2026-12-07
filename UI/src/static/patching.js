@@ -1,7 +1,7 @@
 // Activation patching page (tab 2). Calls POST /api/patching
 // (operation "prepare" for tokens, then "patch" with source/target positions).
 import { MODEL_NAME, MODEL_DATA, escape_token, prob_color, build_colorbar, fmt_pct, size_cells,
-         timed_post, on_model_change } from "./index.js";
+         timed_post, on_model_change, draw_arcs } from "./index.js";
 
 
 
@@ -124,6 +124,8 @@ export const prepare_patching = (throw_errors = false) =>
         target_position_input.disabled = false;
         patch_button.disabled = false;
         layer_input.disabled = false;
+        prompt_display_box.classList.remove("inactive");
+        document.getElementById("patch-empty").classList.add("inactive");
         set_prompt_display();
     })
     .catch(error => report_error("preparing patching", error, throw_errors));
@@ -313,74 +315,35 @@ var render_detail = () => {
 
 // ---------- Attention arcs on the detail grid ----------
 
-const ARC_MIN_WEIGHT = 0.02;   // skip arcs too faint to see
 var selected_cell = null;      // {layer, pos} clicked in the detail grid, or null
 
-// Block b's attention reads the residual coming OUT of block b-1 (the cells in
-// column b-1) and writes into block b's output (column b). So "query q attends to
-// key k in block b" is an arc from cell (b-1, k) to cell (b, q). For block 0 the
-// arc starts at the token's row header: the input embedding.
 // Weight = attention FLOW in the patched run: the share of information the query
 // actually reads from that key (attention x size of what the key passes on, summed
 // over heads). Raw attention would overstate "sink" tokens like the first one.
-// Thicker/darker = more.
+// Geometry and drawing: draw_arcs in index.js.
 //   orange: every later token attending TO the patched token (checkbox)
 //   blue:   everything the selected cell attends to, i.e. where its input comes from
 var draw_attention_arcs = () => {
     const scroll = document.querySelector("#patch-detail .grid-scroll");
-    scroll.querySelector("svg.attn-arcs")?.remove();
-    if (!detail_data) return;
     const grid = document.getElementById("patch-detail-grid");
-    const body = grid.tBodies[0];
-    if (!body || scroll.getBoundingClientRect().width === 0) return;   // hidden tab
-
-    const box = scroll.getBoundingClientRect();
-    const dx = scroll.scrollLeft - box.left, dy = scroll.scrollTop - box.top;
-    // layer -1 -> cell 0, the token's row header
-    const cell_rect = (layer, pos) => body.rows[pos].cells[layer + 1].getBoundingClientRect();
-
-    const arc = (block, key, query, w, cls) => {
-        if (w < ARC_MIN_WEIGHT) return "";
-        const from = cell_rect(block - 1, key), to = cell_rect(block, query);
-        const x1 = from.right + dx - 4, y1 = from.top + from.height / 2 + dy;
-        const x2 = to.left + dx + 4, y2 = to.top + to.height / 2 + dy;
-        // S-curve: leaves the source cell heading right and enters the target cell heading
-        // right. The two cells sit in adjacent columns, so the curve stays within about a
-        // third of a cell of their shared border and never runs past the edge of the grid.
-        const c = (to.right - to.left) * 0.6;
-        return `<path class="${cls}" d="M ${x1} ${y1} C ${x1 + c} ${y1} ${x2 - c} ${y2} ${x2} ${y2}"
-            stroke-width="${(1 + 7 * w).toFixed(2)}" stroke-opacity="${(0.25 + 0.75 * w).toFixed(2)}"
-            marker-end="url(#${cls}-head)"></path>`;
-    };
-
-    let paths = "";
+    if (!detail_data) return scroll.querySelector("svg.attn-arcs")?.remove();
+    const { attention_flow: flow, layer } = detail_data;
+    const arcs = [];
     if (arcs_toggle.checked) {
         // Blocks after the patch, later tokens reading from the patched token
-        const { attention_flow: flow, layer } = detail_data;
         const { target, n_layers } = sweep_data;
         const p = target.position;
         for (let b = layer + 1; b < n_layers; b++) {
             for (let q = p + 1; q < target.tokens.length; q++) {
-                paths += arc(b, p, q, flow[b][q][p], "arc-patched");
+                arcs.push({ block: b, key: p, query: q, weight: flow[b][q][p], cls: "arc-patched" });
             }
         }
     }
     if (selected_cell) {
         const { layer: b, pos: q } = selected_cell;
-        const row = detail_data.attention_flow[b][q];              // shares over keys 0..q
-        for (let k = 0; k <= q; k++) paths += arc(b, k, q, row[k], "arc-selected");
+        flow[b][q].forEach((weight, k) => arcs.push({ block: b, key: k, query: q, weight, cls: "arc-selected" }));
     }
-
-    const marker = (cls) => `
-        <marker id="${cls}-head" class="${cls}" viewBox="0 0 10 10" refX="8" refY="5"
-                markerWidth="4" markerHeight="4" orient="auto">
-            <path d="M0,0 L10,5 L0,10 z"></path>
-        </marker>`;
-    scroll.insertAdjacentHTML("beforeend", `
-        <svg class="attn-arcs" width="${grid.offsetWidth}" height="${grid.offsetHeight}">
-            <defs>${marker("arc-patched")}${marker("arc-selected")}</defs>
-            ${paths}
-        </svg>`);
+    draw_arcs(scroll, grid, arcs);
 };
 
 // Click a detail cell to show where its information comes from; click again to clear
@@ -472,6 +435,26 @@ export const init_patching = () => {
     on_model_change(reset_for_model);
 };
 
+// ---------- Links from the Learn page (?tab=patch&source=...&target=...) ----------
+
+// Fill the prompts, prepare, pick the positions and layer, and run. Positions and
+// layer that do not exist for these prompts keep the defaults.
+export const open_patching_link = async (params) => {
+    if (!params.has("source") && !params.has("target")) return;
+    if (params.has("source")) source_prompt_input.value = params.get("source");
+    if (params.has("target")) target_prompt_input.value = params.get("target");
+    if (!(await prepare_patching())) return;
+    const choose = (select, name) => {
+        const value = params.get(name);
+        if (value !== null && [...select.options].some(o => o.value === value)) select.value = value;
+    };
+    choose(source_position_input, "source_pos");
+    choose(target_position_input, "target_pos");
+    choose(layer_input, "layer");
+    set_prompt_display();
+    await run_patching();
+};
+
 // Layer dropdown: "None" (-1) plus one entry per layer of the current model
 var fill_layer_options = () => {
     layer_input.innerHTML = "";
@@ -498,5 +481,7 @@ var reset_for_model = () => {
         el.querySelector(".prompt-tokens").innerHTML = "";
     }
     prompt_display_box.querySelector("svg.patch-arrow")?.remove();
+    prompt_display_box.classList.add("inactive");
+    document.getElementById("patch-empty").classList.remove("inactive");
     document.getElementById("patch-results").classList.add("inactive");
 };

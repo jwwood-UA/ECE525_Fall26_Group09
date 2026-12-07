@@ -1,0 +1,13 @@
+/* Attention page (tab 3): grid of where each token reads from, with arcs for the
+   selected cells. Grid, color bar, arcs and form come from base.css. */
+
+/* Its grid and color bar sit directly in the results card (a row) */
+#attention-results {
+    display: contents;
+}
+
+/* The final token: the row every cell's weight comes from */
+#attention-grid tbody th.reader-row {
+    background: var(--tint);
+    box-shadow: inset 3px 0 0 var(--s1);
+}

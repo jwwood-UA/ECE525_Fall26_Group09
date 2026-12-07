@@ -58,6 +58,9 @@ def run(request: dict, *, get_engine=model.get_engine, get_tokenizer=model.get_t
         position = _integer(request, "query_position")
         return attention.run(get_engine(model), prompt=prompt, query_position=position)
 
+    if operation == "attention_flow":
+        return attention.flow(get_engine(model), prompt=_text(request, "prompt"))
+
     if operation == "patch":
         source_prompt = _text(request, "source_prompt")
         target_prompt = _text(request, "target_prompt")
