@@ -19,8 +19,6 @@ const PREFIX = {
         + "harvest and the festival planned for next weekend. Music drifted from a cafe on the corner, and the smell of coffee "
         + "filled the square. An old dog slept in the shade nearby. ",
 };
-// patch_detail is measured after its warm-up, so the server already has the clean
-// run cached: the same as clicking through layers in the UI.
 const OPERATIONS = ["logit_lens", "prepare", "patch", "patch_detail"];
 
 let last_rows = [];
@@ -40,6 +38,7 @@ const run_operation = async (op, source, target, n_layers) => {
     if (op === "prepare") return (await prepare_patching(true))?.timing;
     await prepare_patching(true);              // fills and preselects the token dropdowns (not timed here)
     if (op === "patch") return (await request_sweep()).timing;
+    await request_sweep();                     // the detail is shown with its sweep (not timed here)
     return (await request_detail(Math.floor(n_layers / 2))).timing;
 };
 

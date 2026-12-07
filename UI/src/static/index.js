@@ -89,7 +89,7 @@ export const latency_log = [];
 const after_paint = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
 
 // POST JSON, render the response, and time each stage:
-//   server_ms     compute inside the backend (compute_seconds / latency in the response)
+//   server_ms     compute inside the backend (compute_seconds in the response)
 //   transfer_ms   round trip minus server compute: HTTP, JSON encode/decode, queueing
 //   display_ms    render() plus layout and paint of the result
 // Throws Error(detail) on a 4xx/5xx response.
@@ -111,8 +111,7 @@ export const timed_post = async (url, body, label, render, { signal } = {}) => {
     await after_paint();
     const t2 = performance.now();
 
-    const server_ms = data.compute_seconds != null ? data.compute_seconds * 1000
-                    : data.latency != null ? data.latency : null;
+    const server_ms = data.compute_seconds != null ? data.compute_seconds * 1000 : null;
     const timing = {
         label, model: body.model,
         tokens: data.input_token_count ?? data.target?.tokens?.length ?? null,

@@ -214,10 +214,14 @@ var render_summary = () => {
 // Sweep grid: one column per patched layer (plus the unpatched run), three rows:
 // the final top-1 token, p(source answer), p(target answer). Click a column for detail.
 var render_sweep = () => {
-    const { answers, baseline, results } = sweep_data;
+    const { answers, baseline, results, n_layers } = sweep_data;
     const layer = detail_data ? detail_data.layer : null;
+    // The last block is left out: nothing reads its output except the final prediction
+    // at the last position, so patching it changes nothing elsewhere and only copies
+    // the source's answer at the last position
     const columns = [{ label: "none", entry: baseline, layer: null }]
-        .concat(results.map(r => ({ label: r.block_index, entry: r, layer: r.block_index })));
+        .concat(results.filter(r => r.block_index < n_layers - 1)
+                       .map(r => ({ label: r.block_index, entry: r, layer: r.block_index })));
     const col_attrs = (c) => {
         if (c.layer === null) return "";
         const sel = c.layer === layer ? " detail-col" : "";
@@ -260,7 +264,8 @@ var render_detail = () => {
         return;
     }
     detail_box.classList.remove("inactive");
-    const { layer, lens, token_text, divergence, answers, target, n_layers } = detail_data;
+    const { layer, lens, token_text, divergence } = detail_data;
+    const { answers, target, n_layers } = sweep_data;   // the detail is always for the current sweep
     document.getElementById("patch-detail-title").innerHTML =
         `Inside the run patched at layer ${layer}: logit lens of every token`;
 
@@ -351,7 +356,8 @@ var draw_attention_arcs = () => {
     let paths = "";
     if (arcs_toggle.checked) {
         // Blocks after the patch, later tokens reading from the patched token
-        const { attention_flow: flow, target, layer, n_layers } = detail_data;
+        const { attention_flow: flow, layer } = detail_data;
+        const { target, n_layers } = sweep_data;
         const p = target.position;
         for (let b = layer + 1; b < n_layers; b++) {
             for (let q = p + 1; q < target.tokens.length; q++) {
@@ -470,7 +476,7 @@ export const init_patching = () => {
 var fill_layer_options = () => {
     layer_input.innerHTML = "";
     // The last layer is left out: patching its output can't change the prediction
-    // (except trivially at the last token), and the backend rejects it
+    // (except trivially at the last token); the sweep grid leaves it out too
     for (let i = -1; i < MODEL_DATA[MODEL_NAME].num_layers - 1; i++) {
         const opt = document.createElement("option");
         opt.value = i;

@@ -1,102 +1,195 @@
-"""Shared pretrained model loading and token decoding for backend analyses."""
-from threading import RLock
+"""Resource interfaces for backend operations."""
 
-import torch
-from transformers import AutoConfig, AutoTokenizer, AutoModelForCausalLM
+from dataclasses import dataclass, field
+from threading import Lock
+from typing import TYPE_CHECKING
 
-
-class RequestError(ValueError):
-    """An invalid request."""
-
-
-def load_settings():
-    # Actual layer/context counts come from each pinned config.
-    return {
-        "allowed_models": {
-            "gpt2": {
-                "pretrained_id": "openai-community/gpt2",
-                "revision": "607a30d783dfa663caf39e06633721c8d4cfcd7e",
-            },
-            "qwen3": {
-                "pretrained_id": "Qwen/Qwen3-0.6B-Base",
-                "revision": "da87bfb608c14b7cf20ba1ce41287e8de496c0cd",
-            },
-        },
-        "max_new_tokens": 1,
-        "max_top_k": 50,
-        "max_input_characters": 100000,
-        "projection_chunk_size": 32,
-    }
+if TYPE_CHECKING:
+    from transformers import PreTrainedModel, PreTrainedTokenizerBase
 
 
-def validate_prompt(prompt, settings):
-    if not isinstance(prompt, str) or not prompt:
-        raise RequestError("prompt must be a non-empty string (spaces are preserved)")
-    if len(prompt) > settings["max_input_characters"]:
-        raise RequestError("prompt exceeds max_input_characters")
+CHECKPOINTS = {
+    "gpt2": ("openai-community/gpt2", "607a30d783dfa663caf39e06633721c8d4cfcd7e"),
+    "qwen3": ("Qwen/Qwen3-0.6B-Base", "da87bfb608c14b7cf20ba1ce41287e8de496c0cd"),
+}
 
 
+@dataclass(frozen=True)
+class TokenizerResource:
+    model: str
+    tokenizer: "PreTrainedTokenizerBase"
+
+
+def get_tokenizer(model: str) -> TokenizerResource:
+    from transformers import AutoTokenizer
+
+    checkpoint, revision = CHECKPOINTS[model]
+    return TokenizerResource(model, AutoTokenizer.from_pretrained(checkpoint, revision=revision))
+
+
+def tokenize_prompt(resource: TokenizerResource, prompt: str) -> list:
+    tokenizer = resource.tokenizer
+    ids = tokenizer.encode(prompt, add_special_tokens=False)
+    return [
+        {
+            "position": position,
+            "token_id": token_id,
+            "text": tokenizer.decode([token_id], clean_up_tokenization_spaces=False),
+        }
+        for position, token_id in enumerate(ids)
+    ]
+
+
+@dataclass
 class ModelEngine:
-    """Load one pinned model on CPU or MPS and own its inference lock."""
+    resource: TokenizerResource
+    model: "PreTrainedModel"
 
-    def __init__(self, model="gpt2", device="cpu", cache_dir=None,
-                 local_files_only=False):
-        self.settings = load_settings()
-        if not isinstance(model, str) or model not in self.settings["allowed_models"]:
-            raise RequestError(f"model must be one of {list(self.settings['allowed_models'])}")
-        spec = self.settings["allowed_models"][model]
-        kwargs = dict(revision=spec["revision"], cache_dir=cache_dir,
-                      local_files_only=local_files_only, token=False)
-        config = AutoConfig.from_pretrained(spec["pretrained_id"], **kwargs)
-        if config.model_type not in ("gpt2", "qwen3"):
-            raise ValueError("Only GPT-2 and Qwen3 architectures are supported")
-        if device == "auto":
-            device = "mps" if torch.backends.mps.is_available() else "cpu"
-        if device not in ("cpu", "mps"):
-            raise ValueError("device must be cpu, mps, or auto")
-        if device == "mps" and not torch.backends.mps.is_available():
-            raise ValueError("MPS is unavailable; use device='cpu'")
-        self.device = torch.device(device)
-        self.model_name = model
-        self.model = AutoModelForCausalLM.from_pretrained(
-            spec["pretrained_id"], config=config, use_safetensors=True,
-            attn_implementation="eager", **kwargs,
-        ).float().to(self.device).eval()
-        self.tokenizer = AutoTokenizer.from_pretrained(spec["pretrained_id"], **kwargs)
-        if config.model_type == "gpt2":
-            self.blocks = self.model.transformer.h
-            self.final_norm = self.model.transformer.ln_f
-            self.n_layers = config.n_layer
-            self.context_window = config.n_positions
-        elif config.model_type == "qwen3":
-            self.blocks = self.model.model.layers
-            self.final_norm = self.model.model.norm
-            self.n_layers = config.num_hidden_layers
-            self.context_window = config.max_position_embeddings
-        self._lock = RLock()
+    _inference_lock: Lock = field(default_factory=Lock, init=False, repr=False)
 
-    def _decode(self, ids):
-        return self.tokenizer.decode(ids, skip_special_tokens=False,
-                                     clean_up_tokenization_spaces=False)
+    def prepare_input(self, tokens, *, operation, max_new_tokens=0):
+        import torch
+
+        if not tokens:
+            raise ValueError(f"{operation} requires at least one input token")
+        limit = self.model.config.max_position_embeddings
+        length = len(tokens) + max_new_tokens
+        if length > limit:
+            raise ValueError(f"requested {length} tokens, exceeding the context limit of {limit}")
+        return torch.tensor([[token["token_id"] for token in tokens]], device=self.model.device)
+
+    def lens_modules(self):
+        if self.resource.model == "gpt2":
+            backbone = self.model.transformer
+            return backbone.h, backbone.ln_f, self.model.get_output_embeddings()
+        backbone = self.model.model
+        return backbone.layers, backbone.norm, self.model.get_output_embeddings()
+
+    def forward(self, input_ids, *, capture_blocks=False, use_cache=False, past_key_values=None,
+                output_attentions=False, capture_position=None, patch=None, attention_flow=False):
+        import torch
+
+        block_outputs = []
+        values = []
+        handles = []
+        output_attentions = output_attentions or attention_flow
+        with self._inference_lock, torch.inference_mode():
+            previous = self.model.config._attn_implementation if output_attentions else None
+            try:
+                if output_attentions and previous != "eager":
+                    self.model.set_attn_implementation("eager")
+                if capture_blocks or capture_position is not None:
+                    blocks, _, _ = self.lens_modules()
+                    block_outputs = [None] * len(blocks)
+                    for index, block in enumerate(blocks):
+                        def capture(module, args, output, layer=index):
+                            hidden = output[0] if isinstance(output, tuple) else output
+                            if capture_position is not None:
+                                hidden = hidden[0, capture_position].clone()
+                            block_outputs[layer] = hidden
+
+                        handles.append(block.register_forward_hook(capture))
+                if patch is not None:
+                    layer, position, vector = patch
+                    blocks, _, _ = self.lens_modules()
+
+                    def replace(module, args, output):
+                        hidden = output[0] if isinstance(output, tuple) else output
+                        updated = hidden.clone()
+                        updated[0, position] = vector
+                        if isinstance(output, tuple):
+                            return (updated, *output[1:])
+                        return updated
+
+                    handles.append(blocks[layer].register_forward_hook(replace))
+                if attention_flow:
+                    blocks, _, _ = self.lens_modules()
+                    values = [None] * len(blocks)
+                    for index, block in enumerate(blocks):
+                        def capture_values(module, args, output, layer=index):
+                            values[layer] = output[0]
+
+                        handles.append(self._attention_parts(block)[0].register_forward_hook(capture_values))
+                output = self.model(input_ids=input_ids, use_cache=use_cache,
+                                    past_key_values=past_key_values, output_attentions=output_attentions)
+                if attention_flow:
+                    blocks, _, _ = self.lens_modules()
+                    output["attention_flow"] = torch.stack([
+                        self._attention_flow(block, weights[0], value)
+                        for block, weights, value in zip(blocks, output.attentions, values)])
+            finally:
+                for handle in handles:
+                    handle.remove()
+                if output_attentions and previous != "eager":
+                    self.model.set_attn_implementation(previous)
+        return output, block_outputs
+
+    def _attention_parts(self, block):
+        """(module whose output holds the value vectors, function -> values [seq, kv_heads, D],
+        output projection per head [heads, D, hidden]) for GPT-2 and Qwen3 blocks."""
+        config = self.model.config
+        if self.resource.model == "gpt2":   # fused q|k|v Conv1D (x @ W)
+            attention, heads, hidden = block.attn, config.n_head, config.n_embd
+            dim = hidden // heads
+            split = lambda qkv: qkv[:, 2 * hidden:].view(-1, heads, dim)
+            return attention.c_attn, split, attention.c_proj.weight.view(heads, dim, hidden)
+        attention = block.self_attn         # Qwen3: separate v_proj Linear (x @ W.T)
+        heads, kv_heads, dim = config.num_attention_heads, config.num_key_value_heads, config.head_dim
+        split = lambda v: v.view(-1, kv_heads, dim)
+        return attention.v_proj, split, attention.o_proj.weight.T.reshape(heads, dim, config.hidden_size)
+
+    def _attention_flow(self, block, weights, value_output, chunk=32):
+        """Share of information each query reads from each key, in one block: [query, key].
+
+        Attention weight alone overstates "sink" tokens (e.g. the first token), whose
+        value vectors are nearly empty. What a key actually adds to a query is
+            sum over heads h of  a_h[q, k] * W_O[h] v_h[k]
+        so its size is the information moved (Kobayashi et al., 2020). Each query's
+        row is normalized to sum to 1, like attention weights.
+        """
+        import torch
+
+        _, split, w_o = self._attention_parts(block)
+        v = split(value_output).float()                          # [seq, kv_heads, D]
+        heads = w_o.shape[0]
+        v = v.repeat_interleave(heads // v.shape[1], dim=1)      # Qwen: kv heads shared by query-head groups
+        per_key = torch.einsum("khd,hdm->khm", v, w_o.float())   # each key's output vector per head
+        weights = weights.float()
+        rows = []
+        for start in range(0, weights.shape[1], chunk):          # chunk queries: [chunk, seq, hidden] at a time
+            moved = torch.einsum("hqk,khm->qkm", weights[:, start:start + chunk], per_key)
+            rows.append(moved.norm(dim=-1))
+        flow = torch.cat(rows)                                   # [query, key]
+        return flow / flow.sum(dim=-1, keepdim=True).clamp_min(1e-12)
+
+    def last_prediction(self, output):
+        logits = output.logits[0, -1].float()
+        probabilities = logits.softmax(dim=-1)
+        token_id = logits.argmax().item()
+        return {
+            "token_id": token_id,
+            "text": self.resource.tokenizer.decode([token_id], clean_up_tokenization_spaces=False),
+            "probability": probabilities[token_id].item(),
+        }, probabilities
+
+    def next_token(self, tokens: list) -> dict:
+        input_ids = self.prepare_input(tokens, operation="predict")
+        output, _ = self.forward(input_ids)
+        top1, _ = self.last_prediction(output)
+        return top1
 
 
-class ModelWrapper:
-    """Small wrapper for an engine. Processing pipelines will extend this class
-        to work with the singleton model objects that get loaded on start.
-    
-    Holds no weights. Attribute lookups that miss on the wrapper are forwarded to
-    the engine, so all wrappers on one engine also share its inference lock.
-    """
+_engines: dict[str, ModelEngine] = {}
+_engine_lock = Lock()
 
-    def __init__(self, engine):
-        if not isinstance(engine, ModelEngine):
-            raise TypeError("engine must be a loaded ModelEngine")
-        self.engine = engine
 
-    def __getattr__(self, name):
-        # Only called when normal lookup fails
-        return getattr(self.engine, name)
+def get_engine(model: str) -> ModelEngine:
+    from transformers import AutoModelForCausalLM
 
-    def _project(self, raw):
-        """Logit lens: decode residuals with the model's final norm and output head."""
-        return self.model.lm_head(self.final_norm(raw))
+    with _engine_lock:
+        if model not in _engines:
+            checkpoint, revision = CHECKPOINTS[model]
+            resource = get_tokenizer(model)
+            weights = AutoModelForCausalLM.from_pretrained(checkpoint, revision=revision)
+            _engines[model] = ModelEngine(resource, weights.eval())
+        return _engines[model]

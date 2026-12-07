@@ -1,0 +1,5 @@
+{
+  "operation": "predict",
+  "model": "qwen3",
+  "prompt": "The capital of France is"
+}
