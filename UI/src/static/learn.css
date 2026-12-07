@@ -171,7 +171,7 @@ figure.learn-figure { background: var(--surface); border: 1px solid var(--border
 #learn-content details.learn-try p { margin: 10px 0 2px 28px; line-height: 1.55; max-width: 90ch; }
 .learn-under { display: grid; gap: 10px; margin-top: 14px; }
 .learn-under > details, .learn-under > div > details { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 12px 16px; }
-.learn-prose { columns: 2 380px; column-gap: 44px; margin-top: 14px; font-size: 15.5px; line-height: 1.65; }
+.learn-prose { max-width: 74ch; margin: 16px 0; font-size: 15.5px; line-height: 1.65; }
 .learn-prose p { margin: 0 0 14px; break-inside: avoid; }
 .learn-prose .learn-formula { font-size: 20px; text-align: center; margin: 16px 0; }
 a.learn-cite { font-size: .86em; color: var(--ink2); text-decoration-color: var(--axis); }
@@ -205,7 +205,10 @@ table.learn-data-table td.learn-right, table.learn-data-table th.learn-right { t
   .learn-split, .learn-split.learn-even, .learn-split.learn-wide, .learn-dev-grid, .learn-toy { grid-template-columns: 1fr; }
   .learn-brand { display: none; } .learn-nav-links { justify-content: flex-start; }
 }
-@media (max-width: 640px) { .cards, .preds { grid-template-columns: 1fr 1fr; } .learn-stage .learn-stage-dot { width: 42px; height: 42px; } .learn-pipeline::before, .learn-pipeline .learn-pipeline-fill { top: 21px; } .learn-stage { font-size: 11px; } }
+@media (max-width: 640px) {
+  .learn-prose .learn-formula { white-space: normal; }
+  #learn-fig1 .learn-pipeline { overflow-x: auto; padding: 4px 0; }
+  .cards, .preds { grid-template-columns: 1fr 1fr; } .learn-stage .learn-stage-dot { width: 42px; height: 42px; } .learn-pipeline::before, .learn-pipeline .learn-pipeline-fill { top: 21px; } .learn-stage { font-size: 11px; } }
 @media (prefers-reduced-motion: reduce) { #learn-content *, #learn-content *::before, #learn-content *::after { animation: none !important; transition: none !important; } #learn-content { scroll-behavior: auto; } }
 
 /* ---------- Links into the demos (sections 4-7) ---------- */

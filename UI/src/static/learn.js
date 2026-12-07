@@ -167,12 +167,6 @@ function autoplay(figure, start) {
     const max = pane.scrollHeight - pane.clientHeight;
     bar.style.width = (max > 0 ? pane.scrollTop / max * 100 : 0) + "%";
   }, { passive: true });
-  const all = $("learn-all-text");
-  all.addEventListener("click", () => {
-    const open = all.getAttribute("aria-pressed") !== "true";
-    all.setAttribute("aria-pressed", String(open)); all.textContent = open ? "Hide all text" : "Show all text";
-    document.querySelectorAll("details.learn-explain").forEach(d => { d.open = open; });
-  });
 })();
 
 /* ---------- hero preview ---------- */
@@ -238,7 +232,8 @@ function autoplay(figure, start) {
       h("span", { class: "learn-prediction-check" }, i === LAST ? "continues the prompt" : ok ? "✓ correct" : h("span", {}, "✗ actual ", tok(cell.ref[0]))));
   }));
   host.append(h("div", { class: "learn-controls" }, sw.btn, h("span", { class: "learn-label" }, "or pick a stage")), pipe, detail,
-    h("div", { class: "learn-divider" }, h("p", { class: "learn-caption" }, "Every position predicts the token after it"), preds));
+    h("div", { class: "learn-divider" }, h("p", { class: "learn-caption" }, "Every position predicts the token after it"),
+      h("p", { class: "learn-prose" }, "To continue the prompt, use the last position. Its prefix includes every token in the input."), preds));
   pick(0);
 
   const dev = devView($("learn-fig1-dev"), "backend/model.py",
@@ -359,7 +354,8 @@ function autoplay(figure, start) {
     });
   }
   host.append(h("div", { class: "learn-controls" }, btn, stepSeg), svg, caption,
-    h("div", { class: "learn-divider" }, h("p", { class: "learn-caption" }, "Writing = adding a vector · toy picture in 2-D, not model data"),
+    h("div", { class: "learn-divider" }, h("p", { class: "learn-caption" }, "Adding one update in 2-D"),
+      h("p", { class: "learn-prose" }, "Look at one plus sign in the block above. These two-dimensional arrows illustrate that addition with invented coordinates. The bars track only the horizontal component."),
       h("div", { class: "learn-toy" },
         h("div", {}, toy, h("div", { class: "learn-legend", html: '<span><i style="background:var(--ink)"></i>state</span><span><i style="background:var(--s1)"></i>update</span><span><i style="background:var(--ink2)"></i>sum</span>' })),
         h("div", {}, h("div", { class: "learn-controls", style: "margin:0 0 14px" }, sl), h("p", { class: "learn-caption" }, "Component along the marked direction"), comp.el, verdict))));
@@ -652,7 +648,7 @@ for layer, vector in enumerate(vectors):
   host.append(h("div", { class: "learn-controls" }, sw.btn, sBlock, h("span", {}, h("span", { class: "learn-label" }, "Patch at "), segBox)),
     h("div", { class: "learn-split learn-even" },
       h("div", {}, diagram, out.el, verdict),
-      h("div", {}, h("p", { class: "learn-caption" }, "The same patch after every block"), legend, chart)));
+      h("div", {}, h("p", { class: "learn-caption" }, "One independent patch per block"), legend, chart)));
 
   const X = i => 100 + i * 82, P = { x: 46, y: 14, w: 450, h: 190 }, YMAX = 0.5;
   const yOf = p => P.y + P.h * (1 - p / YMAX);
