@@ -51,7 +51,10 @@ nav.top .wrap { display: flex; align-items: center; gap: 20px; height: 56px; }
 
 /* ---------- hero ---------- */
 .hero { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 56px; align-items: center; padding: 64px 0 36px; }
-.kicker { font-size: 12.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink2); margin: 0 0 14px; }
+.authors { margin: 18px 0 0; color: var(--ink2); }
+.references { margin: 64px 0; border-top: 1px solid var(--grid); padding-top: 24px; }
+.references ol { padding-left: 1.6em; }
+.references li { margin-bottom: .55em; }
 .hero h1 { font-size: clamp(34px, 3.6vw, 54px); line-height: 1.08; letter-spacing: -.02em; margin: 0; }
 .hero h1 span { display: block; color: var(--ink2); font-weight: 600; font-size: .52em; letter-spacing: -.005em; margin-top: 14px; line-height: 1.25; }
 .hero .cta { display: flex; gap: 12px; margin-top: 28px; flex-wrap: wrap; }
@@ -218,6 +221,11 @@ table.d td.r, table.d th.r { text-align: right; }
 #tip { position: fixed; z-index: 50; pointer-events: none; background: var(--ink); color: var(--surface); font-size: 12.5px; line-height: 1.4; padding: 6px 9px; border-radius: 6px; max-width: 260px; opacity: 0; transition: opacity .08s; font-variant-numeric: tabular-nums; }
 footer { margin: 72px 0 60px; padding-top: 18px; border-top: 1px solid var(--grid); font-size: 13px; color: var(--ink2); line-height: 1.55; }
 
+@media (min-width: 1101px) {
+  .lane { display: grid; grid-row: span 2; grid-template-rows: subgrid; row-gap: 0; }
+  .lane > :first-child { align-self: start; }
+}
+
 @media (max-width: 1100px) {
   .wrap { padding: 0 20px; }
   .hero { grid-template-columns: 1fr; gap: 28px; padding-top: 40px; }
@@ -251,8 +259,10 @@ footer { margin: 72px 0 60px; padding-top: 18px; border-top: 1px solid var(--gri
 <div class="wrap">
 <header class="hero" id="start">
   <div>
-    <p class="kicker">ECE 525 · Group 09 · Interactive walkthrough</p>
     <h1>How Does a Transformer Predict the Next Token?<span>From the Residual Stream to Causal Intervention</span></h1>
+    <p class="authors" aria-label="Authors">
+      <a href="https://yuqipeng77.github.io/">Yuqi Peng</a> · Author 2 · Author 3
+    </p>
     <div class="cta"><a class="btn" href="#s1">Start with the model →</a></div>
   </div>
   <div class="demo" aria-label="Animated preview: a prompt goes through 28 blocks and the model predicts the next token">
@@ -450,6 +460,23 @@ footer { margin: 72px 0 60px; padding-top: 18px; border-top: 1px solid var(--gri
     <div class="slot" id="slot-code"><span class="badge"><svg class="ico" viewBox="0 0 20 20"><path d="M7 6l-4 4 4 4M13 6l4 4-4 4M11 4l-2 12"/></svg></span>
       <h3>Live code</h3><p>Change the code behind a figure and run it again. What do you expect to change?</p><a class="btn slot-link" href="http://localhost:8000/?tab=code">Open live code →</a></div>
   </div></div>
+</section>
+
+<section class="references" aria-labelledby="references-title">
+  <h2 id="references-title">References</h2>
+  <ol>
+    <li>Vaswani et al. (2017). <a href="https://arxiv.org/abs/1706.03762">Attention Is All You Need</a>.</li>
+    <li>Su et al. (2021). <a href="https://arxiv.org/abs/2104.09864">RoFormer</a>.</li>
+    <li>Elhage et al. (2021). <a href="https://transformer-circuits.pub/2021/framework/index.html">A Mathematical Framework for Transformer Circuits</a>.</li>
+    <li>nostalgebraist (2020). <a href="https://www.lesswrong.com/posts/AcKRB8wDpdaN6v6ru/interpreting-gpt-the-logit-lens">Interpreting GPT: The Logit Lens</a>.</li>
+    <li>Belrose et al. (2023). <a href="https://arxiv.org/abs/2303.08112">Eliciting Latent Predictions from Transformers with the Tuned Lens</a>.</li>
+    <li>Hewitt and Liang (2019). <a href="https://aclanthology.org/D19-1275/">Designing and Interpreting Probes with Control Tasks</a>.</li>
+    <li>Abnar and Zuidema (2020). <a href="https://aclanthology.org/2020.acl-main.385/">Quantifying Attention Flow in Transformers</a>.</li>
+    <li>Jain and Wallace (2019). <a href="https://aclanthology.org/N19-1357/">Attention is not Explanation</a>.</li>
+    <li>Wiegreffe and Pinter (2019). <a href="https://aclanthology.org/D19-1002/">Attention is not not Explanation</a>.</li>
+    <li>Meng et al. (2022). <a href="https://arxiv.org/abs/2202.05262">Locating and Editing Factual Associations in GPT</a>.</li>
+    <li>Zhang and Nanda (2023). <a href="https://arxiv.org/abs/2309.16042">Towards Best Practices of Activation Patching in Language Models</a>.</li>
+  </ol>
 </section>
 
 </div>
