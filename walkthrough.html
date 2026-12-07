@@ -192,8 +192,8 @@ details.try { margin-top: 18px; background: var(--tint); border-radius: 12px; pa
 details.try summary span { font-weight: 400; }
 details.try p { margin: 10px 0 2px 28px; line-height: 1.55; max-width: 90ch; }
 .under { display: grid; gap: 10px; margin-top: 14px; }
-.under > details, .under > div > details { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 12px 16px; }
-.prose { columns: 2 380px; column-gap: 44px; margin-top: 14px; font-size: 15.5px; line-height: 1.65; }
+.under > div > details { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 12px 16px; }
+.prose { max-width: 74ch; margin: 16px 0; font-size: 15.5px; line-height: 1.65; }
 .prose p { margin: 0 0 14px; break-inside: avoid; }
 .prose .formula { font-size: 20px; text-align: center; margin: 16px 0; }
 a.cite { font-size: .86em; color: var(--ink2); text-decoration-color: var(--axis); }
@@ -228,7 +228,10 @@ footer { margin: 72px 0 60px; padding-top: 18px; border-top: 1px solid var(--gri
   .split, .split.even, .split.wide, .devgrid, .toy { grid-template-columns: 1fr; }
   .brand { display: none; } .links { justify-content: flex-start; }
 }
-@media (max-width: 640px) { .cards, .preds { grid-template-columns: 1fr 1fr; } .stage .dot { width: 42px; height: 42px; } .pipe::before, .pipe .fillbar { top: 21px; } .stage { font-size: 11px; } }
+@media (max-width: 640px) {
+  .prose .formula { white-space: normal; }
+  #fig1 .pipe { overflow-x: auto; padding: 4px 0; }
+  .cards, .preds { grid-template-columns: 1fr 1fr; } .stage .dot { width: 42px; height: 42px; } .pipe::before, .pipe .fillbar { top: 21px; } .stage { font-size: 11px; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } html { scroll-behavior: auto; } }
 </style>
 </head>
@@ -243,7 +246,6 @@ footer { margin: 72px 0 60px; padding-top: 18px; border-top: 1px solid var(--gri
     <span class="grp" title="Advanced: evaluate and create"><span class="dots"><i class="on"></i><i class="on"></i><i class="on"></i></span>
       <a href="#s7"><b>7</b>Your experiments</a></span>
   </div>
-  <button class="ghost" id="alltext" type="button" aria-pressed="false">Show all text</button>
 </div><div class="bar" id="progress"></div></nav>
 
 <div class="wrap">
@@ -299,20 +301,17 @@ footer { margin: 72px 0 60px; padding-top: 18px; border-top: 1px solid var(--gri
     <h2>The model</h2><p class="q">The Decoder-Only Transformer</p>
     <p class="key">Text goes in. A probability for every possible next token comes out.</p></div>
   <div class="main">
+    <div class="prose">
+      <p>In <code class="tok">The capital of France is</code>, the tokenizer gives each token a vocabulary ID. An embedding maps each ID to a vector. The model also uses position information to track word order. <a class="cite" href="https://arxiv.org/abs/1706.03762" target="_blank" rel="noopener">Vaswani et al., <em>Attention Is All You Need</em>, §3.5</a> · <a class="cite" href="https://arxiv.org/abs/2104.09864" target="_blank" rel="noopener">Su et al., <em>RoFormer</em></a></p>
+      <p>Each Transformer block updates those vectors. Causal attention lets a position read from itself and earlier positions. The multilayer perceptron (MLP) then transforms each updated vector separately. <a class="cite" href="https://arxiv.org/abs/1706.03762" target="_blank" rel="noopener">Vaswani et al., <em>Attention Is All You Need</em>, §3.2</a> · <a class="cite" href="https://arxiv.org/abs/1706.03762" target="_blank" rel="noopener">Vaswani et al., <em>Attention Is All You Need</em>, §3.3</a></p>
+      <p>After the last block, the model normalizes each vector and maps it to one score (a <strong>logit</strong>) per vocabulary token. Softmax turns these scores into next-token probabilities.</p>
+    </div>
     <figure class="fig" id="fig1">
       <div id="f1"></div>
       <details class="try"><summary>Check yourself <span>· The model predicts at every position. Which prediction continues the prompt?</span></summary>
         <p>The last one. Its prefix covers the whole prompt.</p></details>
     </figure>
     <div class="under">
-      <details class="explain"><summary>Read the explanation</summary><div class="prose"><p>Most generative large language models use a decoder-only Transformer. Given a sequence of tokens, the model assigns a probability to each possible next token. To generate text, it appends the selected token to the sequence and predicts again.</p>
-<p>The <strong>tokenizer</strong> turns text into a sequence of vocabulary IDs, one per token. A single word can occupy several positions in this sequence.</p>
-<p>The <strong>input embedding</strong> maps each ID to a vector. The same token has the same embedding wherever it occurs. To distinguish word order, the model also needs information about position. Some architectures add a position vector to each embedding. Others encode relative position when computing attention. <a class="cite" href="https://arxiv.org/abs/1706.03762" target="_blank" rel="noopener">Vaswani et al., <em>Attention Is All You Need</em>, §3.5</a> · <a class="cite" href="https://arxiv.org/abs/2104.09864" target="_blank" rel="noopener">Su et al., <em>RoFormer</em></a></p>
-<p>A stack of <strong>Transformer blocks</strong> processes these vectors. Each block receives one vector per position and returns one vector per position. Two modules update the vectors inside a block.</p>
-<p><strong>Causal self-attention</strong> lets one position read from another. A head at position <span class="math">t</span> can read from <span class="math">t</span> and from any earlier position. It compares their states with the state at <span class="math">t</span> and uses the resulting weights to combine the content it reads. The model can thus process a whole passage at once while each prediction uses only the prefix ending at its position. <a class="cite" href="https://arxiv.org/abs/1706.03762" target="_blank" rel="noopener">Vaswani et al., <em>Attention Is All You Need</em>, §3.2</a></p>
-<p>The <strong>multilayer perceptron (MLP)</strong> is the block’s feed-forward network. It applies the same nonlinear transformation separately at each position. Its input at that position already includes the update from attention. <a class="cite" href="https://arxiv.org/abs/1706.03762" target="_blank" rel="noopener">Vaswani et al., <em>Attention Is All You Need</em>, §3.3</a></p>
-<p>After the last block, <strong>final normalization</strong> adjusts the scale of each vector. The <strong>unembedding</strong> maps the normalized vector to one score per vocabulary token. These scores are called <em>logits</em>. Softmax converts them into probabilities that sum to one.</p>
-<p><strong>The output at position <span class="math">t</span> predicts the token at position <span class="math">t+1</span>.</strong> For generation, we use the output at the last position because its prefix covers the whole prompt. How does the vector at that position change between the input embedding and the final prediction?</p></div></details>
       <div id="f1dev"></div>
     </div>
   </div>
@@ -324,16 +323,15 @@ footer { margin: 72px 0 60px; padding-top: 18px; border-top: 1px solid var(--gri
     <h2>The residual stream</h2><p class="q">What Does the Residual Stream Carry Across Layers?</p>
     <p class="key">Each block adds to a running state. Nothing is overwritten.</p></div>
   <div class="main">
+    <div class="prose">
+      <p>Follow the vector at the final <code class="tok"><span class="sp">&middot;</span>is</code>. Each block receives the state left by the previous block. Attention adds an update, then the MLP reads the result and adds its own update. The states carried forward at this position form its <strong>residual stream</strong>. <a class="cite" href="https://transformer-circuits.pub/2021/framework/index.html" target="_blank" rel="noopener"><em>A Mathematical Framework for Transformer Circuits</em></a></p>
+      <p>If the incoming state is <span class="math">h<sub>t</sub></span>, attention produces the sum <span class="math">u<sub>t</sub> = h<sub>t</sub> + a<sub>t</sub></span>. The MLP computes its update from this new state, giving <span class="math">h′<sub>t</sub> = u<sub>t</sub> + m<sub>t</sub></span>.</p>
+    </div>
     <figure class="fig" id="fig2">
       <div id="f2"></div>
       <details class="try"><summary>Check yourself <span>· Why does the order of the two updates matter?</span></summary>
         <p>The MLP reads the state after attention has written to it, so it can work on what attention just brought in.</p></details>
     </figure>
-    <div class="under">
-      <details class="explain"><summary>Read the explanation</summary><div class="prose"><p>Follow a single position through the model, say the final token <code class="tok"><span class="sp">&middot;</span>is</code> in <code class="tok">The capital of France is</code>. Its vector enters the first block. Attention reads across positions and adds an update to this vector. The MLP reads the updated vector and adds its own update. The next block starts with the result. The sequence of states carried forward in this way is the <strong>residual stream</strong> at this position. Elhage et al. use this view to describe how modules communicate through a shared representation. <a class="cite" href="https://transformer-circuits.pub/2021/framework/index.html" target="_blank" rel="noopener"><em>A Mathematical Framework for Transformer Circuits</em></a></p>
-<p>Let <span class="math">h<sub>t</sub></span> be the vector entering a block at position <span class="math">t</span>. Adding the attention update <span class="math">a<sub>t</sub></span> gives <span class="math">u<sub>t</sub>=h<sub>t</sub>+a<sub>t</sub></span>. The MLP computes its update <span class="math">m<sub>t</sub></span> from this new state, so the block returns <span class="math">h&prime;<sub>t</sub>=u<sub>t</sub>+m<sub>t</sub></span>. Here each update includes any normalization used to compute it. The order matters because the MLP can use information that attention has just brought to this position.</p>
-<p>To write to the stream is to <strong>add a vector</strong>. An update can reinforce a direction already present or partly cancel it. A candidate token can therefore gain or lose probability across layers. Each position has its own stream. Attention lets information pass between them. In the comparisons below, the state at a given layer and position is the residual vector there after the block.</p></div></details>
-    </div>
   </div>
 </section>
 
@@ -343,17 +341,20 @@ footer { margin: 72px 0 60px; padding-top: 18px; border-top: 1px solid var(--gri
     <h2>Attention and the MLP</h2><p class="q">How Does Attention Read Across Positions, and What Does the MLP Do Next?</p>
     <p class="key">Attention moves information between positions. The MLP then works on it in place.</p></div>
   <div class="main">
+    <div class="prose">
+      <p>At <code class="tok"><span class="sp">&middot;</span>is</code>, an attention head compares its <strong>query</strong> with the <strong>key</strong> at each accessible position. It scales the dot products, masks future positions, and applies softmax to obtain the weights. Each weight scales the <strong>value</strong> vector at its position. <a class="cite" href="https://arxiv.org/abs/1706.03762" target="_blank" rel="noopener">Vaswani et al., <em>Attention Is All You Need</em>, §3.2</a></p>
+      <p>The head reads their weighted sum. Changing the reading position in the example changes which terms can appear in the sum.</p>
+      <p class="formula math">z<sub>t</sub> = <span class="big">&Sigma;</span><sub>s&le;t</sub> &alpha;<sub>t,s</sub> v<sub>s</sub></p>
+    </div>
     <figure class="fig" id="fig3">
       <div id="f3"></div>
       <details class="try"><summary>Check yourself <span>· Set the reading position to <code class="tok">·of</code>. What happens to the tokens after it?</span></summary>
         <p>They are masked. A head can read only from its own position and earlier ones.</p></details>
     </figure>
+    <div class="prose">
+      <p>The output projection combines the heads’ results into an update. The <strong>MLP</strong> then works on one position at a time. At <code class="tok"><span class="sp">&middot;</span>is</code>, its input can already carry information read from <code class="tok"><span class="sp">&middot;</span>France</code>. <a class="cite" href="https://arxiv.org/abs/1706.03762" target="_blank" rel="noopener">Vaswani et al., <em>Attention Is All You Need</em>, §3.3</a></p>
+    </div>
     <div class="under">
-      <details class="explain"><summary>Read the explanation</summary><div class="prose"><p>Consider a head reading from <code class="tok"><span class="sp">&middot;</span>France</code> at the position <code class="tok"><span class="sp">&middot;</span>is</code>. How much weight does it give that position, and what does it read there? The head computes a <strong>query</strong> from the state at <code class="tok"><span class="sp">&middot;</span>is</code>. At every accessible position, it applies two learned projections to the state, one to produce a <strong>key</strong> and one to produce a <strong>value</strong>. The key helps determine the weight. The value is the vector that receives that weight. <a class="cite" href="https://arxiv.org/abs/1706.03762" target="_blank" rel="noopener">Vaswani et al., <em>Attention Is All You Need</em>, §3.2</a></p>
-<p>At position <span class="math">t</span>, the head scores each position <span class="math">s</span> by taking the dot product of its query at <span class="math">t</span> with the key at <span class="math">s</span> and dividing by the square root of the key dimension. A causal mask excludes positions with <span class="math">s&gt; t</span>. Softmax converts the remaining scores to weights <span class="math">&alpha;<sub>t,s</sub></span>. If <span class="math">v<sub>s</sub></span> is the value at position <span class="math">s</span>, the head reads the weighted sum</p>
-<p class="formula math">z<sub>t</sub> = <span class="big">&Sigma;</span><sub>s&le;t</sub> &alpha;<sub>t,s</sub> v<sub>s</sub></p>
-<p>If the head at <code class="tok"><span class="sp">&middot;</span>is</code> gives <code class="tok"><span class="sp">&middot;</span>France</code> a weight of 0.6, the term from that position is <span class="math">0.6&middot; v<sub><span class="rm">France</span></sub></span>. The weight tells us the coefficient. The magnitude and direction of <span class="math">v<sub><span class="rm">France</span></sub></span> determine the vector being scaled. Other heads can give the same position different weights and extract different values there. The output projection combines the heads’ results into the update added to the stream.</p>
-<p><strong>The MLP operates on one position at a time.</strong> It uses the same linear transformations and nonlinear operations at every position to compute an update. At <code class="tok"><span class="sp">&middot;</span>is</code>, its input may already carry information from both <code class="tok"><span class="sp">&middot;</span>capital</code> and <code class="tok"><span class="sp">&middot;</span>France</code>. The MLP can transform this information using just the vector at <code class="tok"><span class="sp">&middot;</span>is</code>. <a class="cite" href="https://arxiv.org/abs/1706.03762" target="_blank" rel="noopener">Vaswani et al., <em>Attention Is All You Need</em>, §3.3</a></p></div></details>
       <div id="f3dev"></div>
     </div>
   </div>
@@ -365,18 +366,21 @@ footer { margin: 72px 0 60px; padding-top: 18px; border-top: 1px solid var(--gri
     <h2>The logit lens</h2><p class="q">At Which Layer Can the Logit Lens Read Out a Candidate Token?</p>
     <p class="key">Apply the output head after every block and watch the answer appear.</p></div>
   <div class="main">
+    <div class="prose">
+      <p>What would the final output head predict if it received an earlier block’s state? The <strong>logit lens</strong> applies the same final normalization, unembedding and softmax to the state at a chosen layer and position. <a class="cite" href="https://www.lesswrong.com/posts/AcKRB8wDpdaN6v6ru/interpreting-gpt-the-logit-lens" target="_blank" rel="noopener"><em>Interpreting GPT: The Logit Lens</em></a></p>
+      <p class="formula math">p<sub>&#8467;,t</sub> = <span class="rm">softmax</span>( <span class="rm">Unembed</span>( <span class="rm">FinalNorm</span>( h<sub>&#8467;,t</sub> ) ) )</p>
+      <p>Follow <code class="tok"><span class="sp">&middot;</span>Paris</code> at the final <code class="tok"><span class="sp">&middot;</span>is</code>. The prefix and output head stay fixed as you compare ranks and probabilities across blocks.</p>
+    </div>
     <figure class="fig" id="fig4">
       <div id="f4"></div>
       <details class="try"><summary>Try this <span>· Find the first block where <code class="tok">·Paris</code> is in the top five. Does it keep rising?</span></summary>
         <p id="f4ans"></p></details>
     </figure>
+    <div class="prose">
+      <p>Only the final block supplies the distribution used to continue the prompt. An early rank depends on how well the final head can read that layer. A <strong>tuned lens</strong> learns a separate transformation for each layer before applying the head. <a class="cite" href="https://arxiv.org/abs/2303.08112" target="_blank" rel="noopener"><em>Eliciting Latent Predictions from Transformers with the Tuned Lens</em></a></p>
+      <p>More generally, a trained probe tests which information a readout can recover. Control tasks help distinguish information in the representation from patterns learned by the probe. <a class="cite" href="https://aclanthology.org/D19-1275/" target="_blank" rel="noopener"><em>Designing and Interpreting Probes with Control Tasks</em></a></p>
+    </div>
     <div class="under">
-      <details class="explain"><summary>Read the explanation</summary><div class="prose"><p>To predict the token after <code class="tok">The capital of France is</code>, the model applies its output head to the state at <code class="tok"><span class="sp">&middot;</span>is</code> after the last block. What would the same head predict from the state at <code class="tok"><span class="sp">&middot;</span>is</code> one block earlier? The <strong>logit lens</strong> applies this question to any layer and position. In the original blog post, nostalgebraist used GPT’s own output head to rank candidate tokens at successive layers. The readout requires no additional training. <a class="cite" href="https://www.lesswrong.com/posts/AcKRB8wDpdaN6v6ru/interpreting-gpt-the-logit-lens" target="_blank" rel="noopener"><em>Interpreting GPT: The Logit Lens</em></a></p>
-<p>This is one way to ask what information we can recover from an internal state. More generally, <strong>probing</strong> uses a readout chosen for the question at hand. To probe for part of speech, for example, we train a classifier to predict a token’s part of speech from its vector. High accuracy shows that the classifier can recover a signal related to the labels. To tell how much of that accuracy comes from the representation and how much comes from what the classifier learns, Hewitt and Liang introduced control tasks. <a class="cite" href="https://aclanthology.org/D19-1275/" target="_blank" rel="noopener"><em>Designing and Interpreting Probes with Control Tasks</em></a></p>
-<p>For the logit lens, let <span class="math">h<sub>&#8467;,t</sub></span> be the state at position <span class="math">t</span> after block <span class="math">&#8467;</span>. We apply the same three operations used for the final prediction. Final normalization adjusts the state, the unembedding gives one logit per token, and softmax gives the distribution</p>
-<p class="formula math">p<sub>&#8467;,t</sub> = <span class="rm">softmax</span>( <span class="rm">Unembed</span>( <span class="rm">FinalNorm</span>( h<sub>&#8467;,t</sub> ) ) )</p>
-<p>Keep the position and the output head fixed, and vary the layer. The model has seen the same prefix at every depth. Suppose <code class="tok"><span class="sp">&middot;</span>Paris</code> enters the top five halfway through the model. We can now ask whether it stays there or loses ground as later blocks update the state. Only the last layer gives the distribution the model actually uses to continue the prompt.</p>
-<p>The rankings tell us which tokens the head favors at each layer. Several computations could produce the same rankings, so they do not tell us how the model arrived at its answer. A low early rank is also ambiguous. The final head may be poorly suited to reading an early state. Belrose et al. studied this possibility with the <strong>tuned lens</strong>. It learns an affine transformation for each layer and applies the output head to the transformed state. On the models they studied, its predictions more closely matched the final predictions. The choice of readout can thus change the trajectory we observe. <a class="cite" href="https://arxiv.org/abs/2303.08112" target="_blank" rel="noopener"><em>Eliciting Latent Predictions from Transformers with the Tuned Lens</em></a></p></div></details>
       <div id="f4dev"></div>
     </div>
   </div>
@@ -388,16 +392,19 @@ footer { margin: 72px 0 60px; padding-top: 18px; border-top: 1px solid var(--gri
     <h2>Attention weights</h2><p class="q">What Does a High Attention Weight Explain?</p>
     <p class="key">A large weight shows where a head reads. It does not show what changes the answer.</p></div>
   <div class="main">
+    <div class="prose">
+      <p>A high attention weight gives one position’s value vector a large coefficient. That vector may already contain information from earlier tokens. Tracing where the content originated requires following reads across layers. <a class="cite" href="https://aclanthology.org/2020.acl-main.385/" target="_blank" rel="noopener"><em>Quantifying Attention Flow in Transformers</em></a></p>
+      <p>At each block, compare where <code class="tok"><span class="sp">&middot;</span>is</code> reads with the prediction after replacing the country’s state. The attention weights describe a read. The replacement tests how changing one state affects the output.</p>
+    </div>
     <figure class="fig" id="fig5">
       <div id="f5"></div>
       <details class="try"><summary>Try this <span>· Which token gets the most weight? Is it the one whose state decides the answer?</span></summary>
         <p id="f5ans"></p></details>
     </figure>
+    <div class="prose">
+      <p>The effect also depends on the value vector, the output projection and later computations. Studies of attention as an explanation in recurrent models likewise distinguish a measured weight from evidence that an input mattered for a prediction. <a class="cite" href="https://aclanthology.org/N19-1357/" target="_blank" rel="noopener"><em>Attention is not Explanation</em></a> · <a class="cite" href="https://aclanthology.org/D19-1002/" target="_blank" rel="noopener"><em>Attention is not not Explanation</em></a></p>
+    </div>
     <div class="under">
-      <details class="explain"><summary>Read the explanation</summary><div class="prose"><p>Suppose a head at <code class="tok"><span class="sp">&middot;</span>is</code> gives its largest weight to <code class="tok"><span class="sp">&middot;</span>France</code>. We can say exactly what this means for the head. The value at <code class="tok"><span class="sp">&middot;</span>France</code> receives the largest coefficient in its weighted sum. Does this also make the input token <code class="tok"><span class="sp">&middot;</span>France</code> the most important token for the final prediction? Two questions separate these claims.</p>
-<p><strong>Where did the content come from?</strong> By this layer, the state at <code class="tok"><span class="sp">&middot;</span>France</code> may already carry information from <code class="tok">The capital of</code>. Information from <code class="tok"><span class="sp">&middot;</span>France</code> may also reach <code class="tok"><span class="sp">&middot;</span>is</code> by another route if a position read it in an earlier layer. A head’s weights identify the positions it reads from directly. Following the information back to the original tokens requires tracing reads across layers. Abnar and Zuidema studied how to trace attention flow as representations mix. <a class="cite" href="https://aclanthology.org/2020.acl-main.385/" target="_blank" rel="noopener"><em>Quantifying Attention Flow in Transformers</em></a></p>
-<p><strong>How does the read affect the prediction?</strong> Even within this head, the write depends on the value vector and the output projection as well as the weight. Other heads and MLPs write to the stream, and later blocks can change the ranking again. To establish the effect of the original token on the prediction, we need evidence that connects the two.</p>
-<p>Jain and Wallace compared attention weights with gradient-based measures of input importance on several tasks with recurrent encoders. The measures often disagreed. They also found cases in which substantially different weights gave similar predictions. These findings call into question the use of weights as direct measures of input importance. Wiegreffe and Pinter asked what would count as evidence against an attention-based explanation. They argued that the existence of an alternative distribution with a similar output does not by itself rule out an explanatory role for the original weights on a given task. Both studies concern particular models and tasks. For a Transformer, the same distinction matters when we go from describing where a head reads to claiming that a token affected the output. <a class="cite" href="https://aclanthology.org/N19-1357/" target="_blank" rel="noopener"><em>Attention is not Explanation</em></a> · <a class="cite" href="https://aclanthology.org/D19-1002/" target="_blank" rel="noopener"><em>Attention is not not Explanation</em></a></p></div></details>
       <div id="f5dev"></div>
     </div>
   </div>
@@ -409,16 +416,19 @@ footer { margin: 72px 0 60px; padding-top: 18px; border-top: 1px solid var(--gri
     <h2>Activation patching</h2><p class="q">How Does Activation Patching Change a Prediction?</p>
     <p class="key">Swap one internal state and see whether the answer follows.</p></div>
   <div class="main">
+    <div class="prose">
+      <p><strong>Activation patching</strong> tests what happens when one internal state changes. Run the France prompt to record a source vector. At the same block and position in the Italy prompt, substitute that vector and continue the target computation. <a class="cite" href="https://arxiv.org/abs/2202.05262" target="_blank" rel="noopener"><em>Locating and Editing Factual Associations in GPT</em></a></p>
+      <p>Here the replacement is at the country name or the final <code class="tok"><span class="sp">&middot;</span>is</code>. In both cases, read the prediction at the final position. Each point compares one patched run with the original target.</p>
+    </div>
     <figure class="fig" id="fig6">
       <div id="f6"></div>
       <details class="try"><summary>Try this <span>· Compare block 19 with block 20, at both patch positions.</span></summary>
         <p id="f6ans"></p></details>
     </figure>
+    <div class="prose">
+      <p>After the last block, replacing the final <code class="tok"><span class="sp">&middot;</span>is</code> gives the output head exactly the source vector, so it reproduces the source prediction. This result follows from where we patched. Locating the computation that formed the association requires further evidence, and the input pair and metric affect what patching reveals. <a class="cite" href="https://arxiv.org/abs/2309.16042" target="_blank" rel="noopener"><em>Towards Best Practices of Activation Patching in Language Models</em></a></p>
+    </div>
     <div class="under">
-      <details class="explain"><summary>Read the explanation</summary><div class="prose"><p>An attention weight describes a read, and the logit lens gives a ranking. Both come from an ordinary forward pass. What would happen to the prediction if we changed one internal state? <strong>Activation patching</strong> replaces a state in the target computation with a state recorded from a source input. The model parameters, the target text, and the computation up to the patch stay fixed. The remaining modules process the replacement. Meng et al. used a related procedure called causal tracing to test whether restoring particular states could recover a prediction about a factual association. <a class="cite" href="https://arxiv.org/abs/2202.05262" target="_blank" rel="noopener"><em>Locating and Editing Factual Associations in GPT</em></a></p>
-<p>This project patches <strong>residual vectors</strong>. Take <code class="tok">The capital of France is</code> as the source and <code class="tok">The capital of Italy is</code> as the target. Choose a layer, take the source vector at one position, and substitute it for the target vector at a chosen position in that layer. The patch and the readout can be at different positions. For example, we can replace the state at the country name and read the prediction at the final <code class="tok"><span class="sp">&middot;</span>is</code>. A change there tells us that the effect reached the position that predicts the answer.</p>
-<p>First identify the top-ranked token for each unmodified prompt. The two tokens can coincide. For each of them, compare its probability at the target’s final position before and after the patch. To compare layers, start each time with the unmodified target and patch a single layer. If the source candidate gains probability, we can attribute that gain to this replacement for this pair of inputs.</p>
-<p>The last layer illustrates the limit of this conclusion. Suppose we replace the target state at the final <code class="tok"><span class="sp">&middot;</span>is</code> with the source state at the same position after the last block. The output head now receives exactly the vector it received on the source prompt. It must give the same prediction. This equality follows from the location of the patch and tells us little about where the country–capital association first formed. At an earlier layer, replacing a whole vector can change information about token identity, context, and other features together. To attribute the effect to one feature, head, or path requires more targeted evidence. Zhang and Nanda showed that both the construction of the input pair and the choice of output metric can affect which locations patching identifies. <a class="cite" href="https://arxiv.org/abs/2309.16042" target="_blank" rel="noopener"><em>Towards Best Practices of Activation Patching in Language Models</em></a></p></div></details>
       <div id="f6dev"></div>
     </div>
   </div>
@@ -590,7 +600,7 @@ function autoplay(figure, start) {
 }
 
 
-/* ---------- top bar: active section, progress, expand all text ---------- */
+/* ---------- top bar: active section, progress ---------- */
 (function topbar() {
   const links = [...document.querySelectorAll(".grp a")];
   const io = new IntersectionObserver(entries => entries.forEach(e => {
@@ -602,12 +612,6 @@ function autoplay(figure, start) {
     const max = document.documentElement.scrollHeight - innerHeight;
     bar.style.width = (max > 0 ? scrollY / max * 100 : 0) + "%";
   }, { passive: true });
-  const all = $("alltext");
-  all.addEventListener("click", () => {
-    const open = all.getAttribute("aria-pressed") !== "true";
-    all.setAttribute("aria-pressed", String(open)); all.textContent = open ? "Hide all text" : "Show all text";
-    document.querySelectorAll("details.explain").forEach(d => { d.open = open; });
-  });
 })();
 
 /* ---------- hero preview ---------- */
@@ -673,7 +677,8 @@ function autoplay(figure, start) {
       h("span", { class: "ok" }, i === LAST ? "continues the prompt" : ok ? "✓ correct" : h("span", {}, "✗ actual ", tok(cell.ref[0]))));
   }));
   host.append(h("div", { class: "ctl" }, sw.btn, h("span", { class: "lab" }, "or pick a stage")), pipe, detail,
-    h("div", { class: "divide" }, h("p", { class: "cap" }, "Every position predicts the token after it"), preds));
+    h("div", { class: "divide" }, h("p", { class: "cap" }, "Every position predicts the token after it"),
+      h("p", { class: "prose" }, "To continue the prompt, use the last position. Its prefix includes every token in the input."), preds));
   pick(0);
 
   const dev = devView($("f1dev"), "backend/model.py",
@@ -794,7 +799,8 @@ function autoplay(figure, start) {
     });
   }
   host.append(h("div", { class: "ctl" }, btn, stepSeg), svg, caption,
-    h("div", { class: "divide" }, h("p", { class: "cap" }, "Writing = adding a vector · toy picture in 2-D, not model data"),
+    h("div", { class: "divide" }, h("p", { class: "cap" }, "Adding one update in 2-D"),
+      h("p", { class: "prose" }, "Look at one plus sign in the block above. These two-dimensional arrows illustrate that addition with invented coordinates. The bars track only the horizontal component."),
       h("div", { class: "toy" },
         h("div", {}, toy, h("div", { class: "legend", html: '<span><i style="background:var(--ink)"></i>state</span><span><i style="background:var(--s1)"></i>update</span><span><i style="background:var(--ink2)"></i>sum</span>' })),
         h("div", {}, h("div", { class: "ctl", style: "margin:0 0 14px" }, sl), h("p", { class: "cap" }, "Component along the marked direction"), comp.el, verdict))));
@@ -1087,7 +1093,7 @@ for layer, vector in enumerate(vectors):
   host.append(h("div", { class: "ctl" }, sw.btn, sBlock, h("span", {}, h("span", { class: "lab" }, "Patch at "), segBox)),
     h("div", { class: "split even" },
       h("div", {}, diagram, out.el, verdict),
-      h("div", {}, h("p", { class: "cap" }, "The same patch after every block"), legend, chart)));
+      h("div", {}, h("p", { class: "cap" }, "One independent patch per block"), legend, chart)));
 
   const X = i => 100 + i * 82, P = { x: 46, y: 14, w: 450, h: 190 }, YMAX = 0.5;
   const yOf = p => P.y + P.h * (1 - p / YMAX);
