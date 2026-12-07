@@ -171,7 +171,9 @@ export const timed_post = async (url, body, label, render, { signal } = {}) => {
     const server_ms = data.compute_seconds != null ? data.compute_seconds * 1000 : null;
     const timing = {
         label, model: body.model,
-        tokens: data.input_token_count ?? data.target?.tokens?.length ?? null,
+        // logit lens | patch prepare/sweep | attention | patch detail ([layer][position] arrays)
+        tokens: data.input_token_count ?? data.target?.tokens?.length ?? data.tokens?.length
+                ?? data.divergence?.[0]?.length ?? null,
         server_ms,
         transfer_ms: server_ms == null ? null : t1 - t0 - server_ms,
         round_trip_ms: t1 - t0,

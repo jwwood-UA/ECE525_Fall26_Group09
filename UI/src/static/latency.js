@@ -8,6 +8,7 @@
 import { MODEL_NAME, MODEL_DATA, latency_log, set_model, show_pane } from "./index.js";
 import { run_lens } from "./logit_lens.js";
 import { prepare_patching, request_sweep, request_detail } from "./patching.js";
+import { run_attention } from "./attention.js";
 
 // Minimal pairs (same token count in both models) at three lengths: 14 / 36 / ~92 tokens
 const TAIL = "When Mary and John went to the store, {} gave a drink to";
@@ -19,7 +20,9 @@ const PREFIX = {
         + "harvest and the festival planned for next weekend. Music drifted from a cafe on the corner, and the smell of coffee "
         + "filled the square. An old dog slept in the shade nearby. ",
 };
-const OPERATIONS = ["logit_lens", "prepare", "patch", "patch_detail"];
+// prepare = two predict calls (app.py); patch_detail recomputes the source and clean
+// runs each time (no server cache); attention = attention_flow for every position.
+const OPERATIONS = ["logit_lens", "attention", "prepare", "patch", "patch_detail"];
 
 let last_rows = [];
 
@@ -31,6 +34,11 @@ const run_operation = async (op, source, target, n_layers) => {
         show_pane("logit-content");
         set_value("logit-prompt", target);
         return (await run_lens(target, 5, true))?.timing;
+    }
+    if (op === "attention") {
+        show_pane("attention-content");
+        set_value("attention-prompt", target);
+        return (await run_attention(target, true))?.timing;
     }
     show_pane("patch-content");
     set_value("patch-source-prompt", source);
