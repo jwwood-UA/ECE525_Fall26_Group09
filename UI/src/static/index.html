@@ -266,7 +266,7 @@
 
         <!-- ============ 1: Logit lens (logit_lens.css, logit_lens.js) ============ -->
         <div id="logit-content" class="content-pane inactive">
-            <div id="logit-popup" class="inactive"></div>
+            <div id="logit-popup" class="lens-popup inactive"></div>
             <div class="demo-info">
                 <h2 class="demo-title">Logit lens</h2>
                 <p class="demo-intro">Decode the state after every block with the model's own output head: what would the model predict if it stopped there?</p>
@@ -295,6 +295,7 @@
 
         <!-- ============ 2: Patching (patching.css, patching.js) ============ -->
         <div id="patch-content" class="content-pane inactive">
+            <div id="patch-popup" class="lens-popup inactive"></div>
             <div class="demo-info">
                 <h2 class="demo-title">Activation patching</h2>
                 <p class="demo-intro">Copy one state from the source run into the target run and see whether the answer follows.</p>
@@ -344,7 +345,7 @@
                     <p id="patch-hint">Select a block on the chart to see the logit lens for that run.</p>
                     <div id="patch-detail" class="inactive">
                         <h3 class="section-title" id="patch-detail-title"></h3>
-                        <p>The orange outline marks the replaced state. Each cell shows the top next-token prediction. Its color shows that prediction’s probability.</p>
+                        <p>The orange outline marks the replaced state. Color shows the top prediction’s probability. Hover over a cell to see the top five predictions and their probabilities. Click to pin.</p>
                         <div class="patch-detail-row">
                             <div class="grid-scroll">
                                 <table class="grid" id="patch-detail-grid"></table>

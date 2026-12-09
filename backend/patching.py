@@ -63,20 +63,44 @@ def run(
     }
 
 
-def _lens(engine, block_outputs, expected_id):
+def _lens(engine, block_outputs, expected_id, target_tokens=None):
     """Logit lens of every (layer, position): top-1 id, its probability, and p(expected)."""
     import torch
 
     _, final_norm, output_head = engine.lens_modules()
     top_ids, top_probabilities, expected = [], [], []
+    top5, references = [], []
+    if target_tokens is not None:
+        next_ids = [t["token_id"] for t in target_tokens[1:]]
     with torch.inference_mode():
         for hidden in block_outputs:              # one block at a time: Qwen vocab is ~152k
-            probabilities = output_head(final_norm(hidden[0])).float().softmax(dim=-1)
-            top_probability, top_id = probabilities.max(dim=-1)
+            logits = output_head(final_norm(hidden[0])).float()
+            probabilities = logits.softmax(dim=-1)
+            if target_tokens is None:
+                top_probability, top_id = probabilities.max(dim=-1)
+            else:
+                # Reuse the patched readout. Keep full-vocabulary probabilities.
+                scores, ids = probabilities.topk(5, dim=-1)
+                top_probability, top_id = scores[:, 0], ids[:, 0]
+                top5.append([
+                    [{"token_id": i, "probability": p} for i, p in zip(row_ids, row_scores)]
+                    for row_ids, row_scores in zip(ids.tolist(), scores.tolist())
+                ])
+                # Rank the actual next prompt token, including when outside the top five.
+                positions = range(len(next_ids))
+                actual = logits[positions, next_ids]
+                ranks = (logits[:-1] > actual[:, None]).sum(dim=-1) + 1
+                references.append([
+                    {"rank": rank, "probability": p}
+                    for rank, p in zip(ranks.tolist(), probabilities[positions, next_ids].tolist())
+                ] + [None])
             top_ids.append(top_id.tolist())
             top_probabilities.append([round(p, 6) for p in top_probability.tolist()])
             expected.append([round(p, 6) for p in probabilities[:, expected_id].tolist()])
-    return {"token_id": top_ids, "probability": top_probabilities, "expected_probability": expected}
+    lens = {"token_id": top_ids, "probability": top_probabilities, "expected_probability": expected}
+    if target_tokens is not None:
+        lens.update(top5=top5, reference=references)
+    return lens
 
 
 def detail(
@@ -93,6 +117,7 @@ def detail(
     Only what run() does not already return:
     lens[clean | patched]: token_id / probability / expected_probability, each
         [layer][position]: logit-lens top-1 and p(source answer)
+    lens.patched: also top5 and reference, indexed by [layer][position]
     token_text: text of every token id in lens
     divergence[layer][position]: ||h_patched - h_clean|| / ||h_clean||
     attention_flow[block][query][key <= query]: share of information each query reads
@@ -117,8 +142,9 @@ def detail(
     patched[layer] = patched[layer].clone()
     patched[layer][0, target_position] = vector
 
-    lens = {"clean": _lens(engine, clean, expected_id), "patched": _lens(engine, patched, expected_id)}
+    lens = {"clean": _lens(engine, clean, expected_id), "patched": _lens(engine, patched, expected_id, target["tokens"])}
     ids = {i for run in lens.values() for row in run["token_id"] for i in row}
+    ids.update(t["token_id"] for block in lens["patched"]["top5"] for row in block for t in row)
     tokenizer = engine.resource.tokenizer
     with torch.inference_mode():
         clean, patched = torch.cat(clean).float(), torch.cat(patched).float()   # [layer, position, hidden]

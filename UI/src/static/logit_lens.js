@@ -1,16 +1,15 @@
+import { init_lens_popup } from "./lens_popup.js";
 // Logit lens page (tab 1): token x layer grid, Top-N popup, and running the model.
-import { escape_token, prob_scale, prob_color, build_colorbar, fmt_pct, size_cells, MODEL_NAME, timed_post } from "./index.js";
+import { escape_token, prob_color, build_colorbar, size_cells, MODEL_NAME, timed_post } from "./index.js";
 
 // ---------- Grid ----------
 
 let logit_state = null;
+let unpin_popup;
 
 const fill_logit_lens = (logit_data) => {
     unpin_popup();                       // old cells are about to be replaced
-    // Each cell is N predictions followed by the true-next-token entry,
-    // so N comes from the data itself rather than what was requested
-    const N = logit_data.top_k;
-    logit_state = {"data":logit_data,"N":N};
+    logit_state = logit_data;
     const nLayers = logit_data.n_layers;
     let logit_grid = "<thead><tr><th>Token</th>";
     for (let l=0; l<nLayers; l++) logit_grid += `<th>${l}</th>`;
@@ -50,93 +49,6 @@ const fill_logit_lens = (logit_data) => {
 
 let logit_prompt = null;
 let logit_N_selector = null;
-
-// ---------- Top-N popup ----------
-
-let logit_popup = null;   // set in init_logit_lens
-let pinned_td = null;     // cell whose popup is pinned open, or null
-
-// One row: rank | token | probability bar | percentage
-const popup_row = (rank, tok, p, is_truth) => `
-    <li class="popup-row${is_truth ? " hit" : ""}">
-        <span class="popup-rank">${rank}</span>
-        <span class="popup-tok">${escape_token(tok)}</span>
-        <span class="popup-bar-track"><span class="popup-bar" style="width:${prob_scale(p) * 100}%"></span></span>
-        <span class="popup-pct">${fmt_pct(p)}</span>
-    </li>`;
-
-const show_popup = (td) => {
-    const { data, N } = logit_state;
-    const pos = +td.dataset.pos;
-    const layer = +td.dataset.layer;
-    const celldat = data.results[pos*data.n_layers + layer];
-    const truthdat = celldat.reference_token;
-    const has_truth = truthdat!==null;
-
-    const rows = [];
-    for (let i = 0; i < N; i++) {
-        const tok = celldat.predictions[i].token;
-        const p = celldat.predictions[i].probability;
-        rows.push(popup_row(i + 1, tok, p, has_truth && tok === truthdat.token));
-    }
-    // True next token ranked outside the top N: show it below a separator
-    if (has_truth && truthdat.rank > N) {
-        rows.push(`<li class="popup-sep"></li>`);
-        rows.push(popup_row(`#${truthdat.rank}`, truthdat.token, truthdat.probability, true));
-    }
-
-    const note = has_truth
-        ? `<span class="popup-key"></span>actual next token`
-        : `No next token in the prompt`;
-    const pin_hint = td === pinned_td ? " · click or Esc to close" : " · click to pin";
-
-    logit_popup.innerHTML = `
-        <div class="popup-title">
-            Layer ${layer}
-            <span class="popup-sub">after <span class="popup-tok">${escape_token(data.tokens[pos].text)}</span></span>
-        </div>
-        <ol class="popup-rows">${rows.join("")}</ol>
-        <div class="popup-note">${note}${pin_hint}</div>`;
-
-    place_popup(td);
-};
-
-const hide_popup = () => logit_popup && logit_popup.classList.add("inactive");
-
-const pin_popup = (td) => {
-    unpin_popup();
-    pinned_td = td;
-    td.classList.add("pinned");
-    logit_popup.classList.add("pinned");
-    show_popup(td);                                // redraw with the "close" hint
-};
-
-const unpin_popup = () => {
-    if (pinned_td) pinned_td.classList.remove("pinned");
-    pinned_td = null;
-    if (logit_popup) logit_popup.classList.remove("pinned");
-    hide_popup();
-};
-
-const place_popup = (td) => {
-    const GAP = 8;
-    const MARGIN = 8;
-    logit_popup.classList.remove("inactive");      // must be visible to measure
-    const rect = td.getBoundingClientRect();
-    const w = logit_popup.offsetWidth;
-    const h = logit_popup.offsetHeight;
-
-    let left = rect.right + GAP;                   // prefer the right of the cell
-    if (left + w > window.innerWidth - MARGIN) {
-        left = rect.left - GAP - w;                // flip to the left
-    }
-    let top = rect.top;
-    top = Math.min(top, window.innerHeight - MARGIN - h);
-    top = Math.max(top, MARGIN);
-
-    logit_popup.style.left = `${Math.max(left, MARGIN)}px`;
-    logit_popup.style.top = `${top}px`;
-};
 
 // ---------- Running the model ----------
 
@@ -197,38 +109,12 @@ export const open_logit_link = async (params) => {
 export const init_logit_lens = () => {
     logit_prompt = document.getElementById("logit-prompt");
     logit_N_selector = document.getElementById("logit-count-input");
-    logit_popup = document.getElementById("logit-popup");
-    const logit_table = document.querySelector("#logit-content .grid");
-    const logit_scroll = document.querySelector("#logit-content .grid-scroll");
-
-    // Hover preview (ignored while a popup is pinned)
-    logit_table.addEventListener("pointerover", (e) => {
-        if (pinned_td || !logit_state) return;
-        const td = e.target.closest("td[data-pos]");
-        if (td) show_popup(td);
+    const grid = document.querySelector("#logit-content .grid");
+    unpin_popup = init_lens_popup(grid, document.getElementById("logit-popup"), td => {
+        const pos = Number(td.dataset.pos), layer = Number(td.dataset.layer);
+        const cell = logit_state.results[pos * logit_state.n_layers + layer];
+        return { layer, token: logit_state.tokens[pos].text, ...cell };
     });
-    logit_table.addEventListener("pointerleave", () => {
-        if (!pinned_td) hide_popup();
-    });
-
-    // Click a cell to pin/unpin; click anywhere else to unpin
-    document.addEventListener("click", (e) => {
-        if (e.target.closest("#logit-popup")) return;          // clicks inside the pinned popup
-        const td = e.target.closest("#logit-content td[data-pos]");
-        if (td && logit_state) {
-            td === pinned_td ? unpin_popup() : pin_popup(td);
-        } else if (pinned_td) {
-            unpin_popup();
-        }
-    });
-    document.addEventListener("keydown", (e) => {
-        if (e.key === "Escape") unpin_popup();
-    });
-
-    // Keep a pinned popup attached to its cell; hide hover previews
-    const follow = () => (pinned_td ? place_popup(pinned_td) : hide_popup());
-    logit_scroll.addEventListener("scroll", follow);
-    window.addEventListener("resize", follow);
 
     // Enter in either box or clicking Run submits the form
     const logit_form = document.getElementById("logit-form");

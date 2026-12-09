@@ -1,3 +1,4 @@
+import { init_lens_popup } from "./lens_popup.js";
 import { percent } from "./measures.js";
 // Activation patching page (tab 2). Calls POST /api/patching
 // (operation "prepare" for tokens, then "patch" with source/target positions).
@@ -8,7 +9,7 @@ var source_prompt_input, target_prompt_input;
 var source_position_input, target_position_input;
 var layer_input, patch_prepare_button, patch_button;
 var prompt_display_box, source_prompt_display, target_prompt_display;
-let controller;
+let controller, unpin_popup, detail;
 
 var prepare_data = null;  // filled by prepare_patching() and used by the prompt display
 var sweep_data = null;    // all-layer sweep (operation "patch")
@@ -252,6 +253,8 @@ function render_sweep() {
 }
 
 function select_block(layer) {
+    unpin_popup();
+    detail = null;
     document.getElementById("patch-detail").classList.add("inactive");
     document.getElementById("patch-hint").classList.remove("inactive");
     for (const hit of chart().querySelectorAll("[data-layer]")) {
@@ -266,6 +269,7 @@ function select_block(layer) {
 }
 
 function render_detail(data) {
+    detail = data;
     const { layer, lens, token_text } = data;
     const { target, source, n_layers } = sweep_data;
     const location = side => `${tok_span(side.tokens[side.position].text)} (position ${side.position})`;
@@ -291,7 +295,7 @@ function render_detail(data) {
     grid.innerHTML = html + "</tbody>";
     for (const cell of grid.querySelectorAll("td")) {
         const { l, p } = cell.dataset;
-        cell.title = `Block ${l} · position ${p} → "${token_text[lens.patched.token_id[l][p]]}" (${fmt_pct(lens.patched.probability[l][p])})`;
+        cell.setAttribute("aria-label", `Block ${l} · position ${p} → "${token_text[lens.patched.token_id[l][p]]}" (${fmt_pct(lens.patched.probability[l][p])})`);
     }
     document.getElementById("patch-colorbar-label").textContent = "Top prediction probability";
     build_colorbar(document.getElementById("patch-colorbar"));
@@ -301,6 +305,8 @@ function render_detail(data) {
 }
 
 function clear_results() {
+    unpin_popup();
+    detail = null;
     controller?.abort();
     sweep_data = sweep_key = null;
     layer_input.value = -1;
@@ -325,6 +331,18 @@ export const init_patching = () => {
     target_prompt_display = document.getElementById("patch-target-prompt-display");
     layer_input = document.getElementById("patch-layer-input");
 
+    const grid = document.getElementById("patch-detail-grid");
+    unpin_popup = init_lens_popup(grid, document.getElementById("patch-popup"), td => {
+        const layer = Number(td.dataset.l), pos = Number(td.dataset.p);
+        const { tokens } = sweep_data.target;
+        const { top5, reference } = detail.lens.patched;
+        const next = tokens[pos + 1];
+        return {
+            layer, token: tokens[pos].text,
+            predictions: top5[layer][pos].map(t => ({ ...t, token: detail.token_text[t.token_id] })),
+            reference_token: next && { ...reference[layer][pos], token: next.text, token_id: next.token_id },
+        };
+    });
     layer_input.addEventListener("change", run_patching);
     for (const input of [source_prompt_input, target_prompt_input]) input.addEventListener("input", reset_for_model);
     for (const select of [source_position_input, target_position_input]) {

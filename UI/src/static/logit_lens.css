@@ -26,17 +26,19 @@
 }
 
 /* Cell whose popup is pinned */
-.grid td.pinned {
+#logit-results .grid td.pinned {
     outline: 2px solid var(--s2);
     outline-offset: -2px;
 }
 
 /* ---------- Top-N popup ---------- */
-#logit-popup {
+.lens-popup {
     position: fixed;                  /* left/top set in JS, relative to the window */
     z-index: 10;                      /* above the sticky headers */
     pointer-events: none;             /* hover preview never blocks the grid */
-    width: 280px;
+    width: min(280px, calc(100vw - 16px));
+    max-height: calc(100vh - 16px);
+    overflow-y: auto;
     box-sizing: border-box;
     padding: 12px 14px;
     color: var(--ink);
@@ -48,7 +50,7 @@
     line-height: 1.4;
 }
 
-#logit-popup.pinned {
+.lens-popup.pinned {
     pointer-events: auto;             /* pinned: clicks on it don't fall through to cells */
     border-color: var(--s2);
 }

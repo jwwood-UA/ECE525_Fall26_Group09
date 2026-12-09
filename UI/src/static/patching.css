@@ -148,4 +148,3 @@ svg.patch-arrow marker path {   /* arrowhead: overrides the line style above */
 #patch-chart rect:hover { fill: color-mix(in srgb, var(--s1) 10%, transparent); }
 #patch-chart rect.chosen { stroke: var(--s1); stroke-width: 1.5; }
 #patch-detail-grid .cell { height: 42px; }
-#patch-detail-grid td { cursor: default; }
