@@ -1,3 +1,4 @@
+import { MEASURES, percent } from "./measures.js";
 // Learn page (default tab): the interactive walkthrough (Jing Shao). It explains the
 // model with figures built from one saved Qwen3 run (learn_data.json, no backend calls),
 // then links into the live demos.
@@ -112,10 +113,9 @@ const SECS_TEXT = "…    // server time in seconds, varies by run";
 /* What the live demos send instead of the operations shown in Figures 3, 5 and 6 */
 const ATTENTION_TAB_NOTE = `The <a href="?tab=attention">Attention</a> tab sends <code>{"operation": "attention_flow", "model", "prompt"}</code>: ` +
   `every reading position at once, with <code>attention_weights</code> (averaged over heads) and <code>attention_flow</code> ` +
-  `(weight × size of the value each token passes on), each <code>[block][query][key ≤ query]</code>.`;
+  `(normalized lengths of the projected contributions), each <code>[block][query][key ≤ query]</code>.`;
 const PATCH_TAB_NOTE = `The <a href="?tab=patch">Patching</a> tab sends this <code>patch</code> request, then on a block click ` +
-  `<code>{"operation": "patch_detail", …, "layer"}</code>: the logit lens of the original and patched target runs, ` +
-  `how far each state moved, and the patched run's <code>attention_flow</code>.`;
+  `<code>{"operation": "patch_detail", …, "layer"}</code>: the grid shows the patched run’s top predictions and their probabilities. The orange outline marks the replaced state.`;
 const asJSON = v =>(typeof v === "string" ? v : JSON.stringify(v, null, 2)).replaceAll(`"${SECS}"`, SECS_TEXT);
 
 /* request / response: one value, or an array of them for a figure built from several calls.
@@ -148,7 +148,7 @@ function txt(x, y, str, attrs) { const e = s("text", Object.assign({ x, y, "font
 const X_TICKS = [0, 4, 8, 12, 16, 20, 24, L - 1];
 
 /* play button that sweeps an index, and plays once when the figure first scrolls into view */
-function sweeper(figure, count, ms, onStep) {
+function sweeper(figure, count, ms, onStep, autoStart = true) {
   const btn = h("button", { class: "learn-play-btn", type: "button" });
   let timer = null, i = 0;
   const label = () => { btn.textContent = timer ? "❚❚ Pause" : "▶ Play"; };
@@ -160,7 +160,7 @@ function sweeper(figure, count, ms, onStep) {
   }
   btn.addEventListener("click", () => timer ? stop() : start());
   label();
-  autoplay(figure, start);
+  if (autoStart) autoplay(figure, start);
   return { btn, stop };
 }
 function autoplay(figure, start) {
@@ -576,43 +576,53 @@ for layer, hidden in enumerate(block_outputs):
     `Before block ${first5} the probability is near zero while the rank moves from about ${num(cells[0].ref[1])} to ${num(cells[first5 - 1].ref[1])}. A low early rank through the final head does not show that earlier states lack the information.`;
 })();
 
-/* ---------- Figure 5: weight versus effect ---------- */
+/* ---------- Figure 5: attention weights and projected contributions ---------- */
 (function fig5() {
   const host = $("learn-fig5-body");
-  const st = { mode: "mean", l: bestFrance.l };
+  const st = { mode: "attention_weights", l: 20 };
   const P3 = D.patch["3"];
-  const stat = { mean: (l, i) => D.attn[LAST][l].reduce((a, w) => a + w[i], 0) / H, max: (l, i) => Math.max(...D.attn[LAST][l].map(w => w[i])) };
+  const stat = (l, i) => D[st.mode][l][i];
+  const heading = txt(76, 14, "", { "font-size": 12.5, "font-weight": 600 });
+  const legend = h("span");
   const svg = s("svg", { viewBox: "0 0 660 262", role: "img", "aria-label": "Attention weight from the final position to each token by block, above the effect of patching the country position at each block" });
   const cursor = s("rect", { rx: 4, fill: "none", stroke: "var(--ink)", "stroke-width": 2, "pointer-events": "none" }), grid = s("g", {});
   const segBox = h("span"), sideCap = h("p", { class: "learn-caption learn-plain" }), wBars = barList(N), eBars = barList(1), eNote = h("p", { class: "learn-note" });
-  const sw = sweeper($("learn-fig5"), L, 300, l => { st.l = l; update(); });
+  // Keep the comparison at Block 20 until the student presses Play or moves the slider.
+  const sw = sweeper($("learn-fig5"), L, 300, l => { st.l = l; update(); }, false);
   const sBlock = slider("Block", 0, L - 1, st.l, v => { sw.stop(); st.l = v; update(); });
   const dev = devView($("learn-fig5-dev"), "backend/attention.py and backend/patching.py",
-`# attention.py: weights from the final position, for every block and head
-"weights": [layer[0, :, query_position, :].tolist() for layer in output.attentions]
+`# Saved example: keep the last query for every block from attention.flow()
+attention_weights = [block[-1] for block in response["attention_weights"]]
+attention_flow = [block[-1] for block in response["attention_flow"]]
 
 # patching.py: probability of the source answer after patching one block
 results.append({"block_index": layer, **scores})`, ATTENTION_TAB_NOTE);
   const cw = 19, ch = 26, x0 = 76, y0 = 26, ys = y0 + N * ch + 44;
-  svg.append(txt(x0, 14, "Attention weight from ·is to each token", { "font-size": 12.5, "font-weight": 600 }),
+  svg.append(heading,
     txt(x0, ys - 10, `Probability of ${vis(P3.expected)} after replacing the state at the country position`, { "font-size": 12.5, "font-weight": 600 }), grid, cursor);
   T.forEach((t, i) => svg.append(txt(x0 - 10, y0 + i * ch + 16, vis(t.text), { "text-anchor": "end", "font-size": 13, class: "learn-mono" })));
   svg.append(txt(x0 - 10, ys + 16, "effect", { "text-anchor": "end", "font-size": 13 }));
   X_TICKS.forEach(l => svg.append(txt(x0 + l * cw + (cw - 2) / 2, ys + ch + 14, String(l), { "text-anchor": "middle", class: "learn-muted", "font-size": 11 })));
   svg.append(txt(x0 + L * cw / 2, ys + ch + 32, "Block", { "text-anchor": "middle", class: "learn-muted" }));
-  host.append(h("div", { class: "learn-controls" }, sw.btn, sBlock, h("span", {}, h("span", { class: "learn-label" }, "Per block show "), segBox)),
+  host.append(
+    ...Object.values(MEASURES).map(m => h("p", { class: "learn-note" }, h("strong", {}, m.name + ". "), m.description)),
+    h("div", { class: "learn-controls", style: "margin-top:14px" }, sw.btn, sBlock, segBox),
     h("div", { class: "learn-split learn-wide" },
-      h("div", {}, svg, h("div", { class: "learn-legend", style: "margin-top:8px" }, h("span", {}, "weight 0", h("span", { class: "learn-ramp" }), "1"), h("span", {}, "probability 0", h("span", { class: "learn-ramp learn-ramp-second" }), "40%"))),
-      h("div", {}, sideCap, wBars.el, h("p", { class: "learn-caption learn-plain", style: "margin-top:20px" }, "Replace the country state after this block"), eBars.el, eNote)));
+      h("div", {}, svg, h("div", { class: "learn-legend", style: "margin-top:8px" }, h("span", {}, legend, " 0%", h("span", { class: "learn-ramp" }), "100%"), h("span", {}, "probability 0", h("span", { class: "learn-ramp learn-ramp-second" }), "40%"))),
+      h("div", {}, sideCap, wBars.el, h("p", { class: "learn-caption learn-plain", style: "margin-top:20px" }, "Separate run · France → Italy after this block"), eBars.el, eNote)));
 
   function build() {
-    segBox.replaceChildren(segs([["mean", "average of 16 heads"], ["max", "largest head"]], st.mode, k => { st.mode = k; build(); }));
+    const name = MEASURES[st.mode].name;
+    heading.textContent = name + " · query " + vis(T[LAST].text);
+    svg.setAttribute("aria-label", heading.textContent + " by block, above the separate country patch experiment");
+    legend.textContent = name;
+    segBox.replaceChildren(segs(Object.entries(MEASURES).map(([key, m]) => [key, m.name]), st.mode, k => { st.mode = k; build(); }));
     grid.replaceChildren();
     for (let l = 0; l < L; l++) {
       T.forEach((t, i) => {
-        const v = stat[st.mode](l, i);
+        const v = stat(l, i);
         const r = s("rect", { x: x0 + l * cw, y: y0 + i * ch, width: cw - 2, height: ch - 2, rx: 2, fill: seq(v) });
-        r.addEventListener("mousemove", e => showTip(e, `Block ${l} → ${esc(vis(t.text))}<br>average of 16 heads: <b>${stat.mean(l, i).toFixed(3)}</b><br>largest head: <b>${stat.max(l, i).toFixed(3)}</b>`));
+        r.addEventListener("mousemove", e => showTip(e, `Block ${l} · ${esc(vis(t.text))}<br>${name}: <b>${percent(v)}</b>`));
         r.addEventListener("mouseleave", hideTip); r.addEventListener("click", () => { sw.stop(); st.l = l; update(); });
         grid.append(r);
       });
@@ -627,26 +637,21 @@ results.append({"block_index": layer, **scores})`, ATTENTION_TAB_NOTE);
   function update() {
     sBlock.set(st.l);
     cursor.setAttribute("x", x0 + st.l * cw - 3); cursor.setAttribute("y", y0 - 3); cursor.setAttribute("width", cw + 4); cursor.setAttribute("height", ys + ch - y0 + 4);
-    sideCap.textContent = `Block ${st.l}: where ·is reads (${st.mode === "mean" ? "average" : "largest head"})`;
-    wBars.set(T.map((t, i) => ({ label: tok(t.text), v: stat[st.mode](st.l, i), cls: i === 3 ? "learn-emphasis" : "", text: stat[st.mode](st.l, i).toFixed(2) })), 1);
+    sideCap.textContent = `Block ${st.l} · ${MEASURES[st.mode].name}`;
+    wBars.set(T.map((t, i) => ({ label: tok(t.text), v: stat(st.l, i), cls: i === 3 ? "learn-emphasis" : "", text: percent(stat(st.l, i)) })), 1);
     const e = P3.res[st.l];
     eBars.set([{ label: tok(P3.expected), v: e[2], cls: "learn-second", text: pct(e[2]) }], 1);
     eNote.innerHTML = `The target then answers ${tokHTML(e[0])}.`;
     // Top grid: one attention request. Bottom row: the patch sweep at the country position.
-    dev.set([{ operation: "attention", model: "qwen3", prompt: D.prompt, query_position: LAST },
+    dev.set([{ operation: "attention_flow", model: "qwen3", prompt: D.prompt },
              { operation: "patch", model: "qwen3", source_prompt: P3.source.prompt, target_prompt: P3.target.prompt, source_position: 3, target_position: 3 }],
-      [`// attention\n{\n  "model": "qwen3",\n  "query_position": ${LAST},\n  "tokens": [ … ],\n  "weights": [ … ${L} blocks × ${H} heads × ${N} positions … ],\n  "compute_seconds": ${SECS_TEXT}\n}`,
+      [`// Saved attention_flow excerpt · block ${st.l}, query ${LAST}\nattention_weights[${st.l}][${LAST}] = ${JSON.stringify(D.attention_weights[st.l])}\nattention_flow[${st.l}][${LAST}] = ${JSON.stringify(D.attention_flow[st.l])}`,
        `// patch\n{\n  "model": ${JSON.stringify(D.model)},\n  "method": "residual_patching",\n  "answers": { "expected": {"token_id": ${tid(P3.expected)}, "text": ${JSON.stringify(P3.expected)}}, … },\n` +
        `  "results": [\n    …\n    {"block_index": ${st.l}, "top1": {"token_id": ${tid(e[0])}, "text": ${JSON.stringify(e[0])}, "probability": ${e[1]}}, "expected_probability": ${e[2]}, …},\n    …\n  ],\n  "compute_seconds": ${SECS_TEXT}\n}`],
-      table(["Block", ...T.map(t => vis(t.text)), "Patch → " + vis(P3.expected)], Array.from({ length: L }, (_, l) => [String(l), ...T.map((_, i) => stat[st.mode](l, i).toFixed(3)), pct(P3.res[l][2])]), [0, 1, 2, 3, 4, 5, 6]));
+      table(["Block", ...T.map(t => vis(t.text)), "Patch → " + vis(P3.expected)], Array.from({ length: L }, (_, l) => [String(l), ...T.map((_, i) => percent(stat(l, i))), pct(P3.res[l][2])]), [0, 1, 2, 3, 4, 5, 6]));
   }
   build();
-  const overall = i => { let a = 0; for (let l = 0; l < L; l++) a += stat.mean(l, i); return a / L; };
-  const order = T.map((t, i) => [t.text, overall(i)]).sort((a, b) => b[1] - a[1]);
-  const lastFlip = P3.res.map(r => r[0] === P3.expected).lastIndexOf(true);
-  $("learn-fig5-answer").innerHTML = `${tokHTML(order[0][0])} gets the most: ${order[0][1].toFixed(2)} on average, against ${overall(3).toFixed(2)} for ${tokHTML(" France")}. ` +
-    `Yet the bottom row shows that replacing the state at the country position, which gets little weight, turns the answer into ${tokHTML(P3.expected)} through block ${lastFlip}. ` +
-    `The largest single weight on ${tokHTML(" France")} is ${bestFrance.w.toFixed(2)} (block ${bestFrance.l}, head ${bestFrance.hd}). Weights say where heads read. The patch is what connects a state to the answer.`;
+  $("learn-fig5-answer").textContent = "The gets more attention, but France contributes the larger vector. The heads send different values through the output projection. Neither measure alone tells us how replacing a state will affect the final prediction.";
 })();
 
 /* ---------- Figure 6: activation patching ---------- */

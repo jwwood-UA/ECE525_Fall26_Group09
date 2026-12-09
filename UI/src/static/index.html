@@ -4,6 +4,7 @@
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <title>Layer by Layer</title>
+        <link rel="icon" href="data:,">
         <link rel="stylesheet" href="index.css">
         <script type="module" src="index.js"></script>
     </head>
@@ -184,12 +185,11 @@
     <a class="learn-live-link" href="?tab=attention&amp;model=qwen3&amp;prompt=The+capital+of+France+is">Try this example live in the attention page →</a></div>
   <div class="learn-main">
     <div class="learn-prose">
-      <p>A high attention weight gives one position’s value vector a large coefficient. That vector may already contain information from earlier tokens. Tracing where the content originated requires following reads across layers. <a class="learn-cite" href="https://aclanthology.org/2020.acl-main.385/" target="_blank" rel="noopener"><em>Quantifying Attention Flow in Transformers</em></a></p>
-      <p>At each block, compare where <code class="learn-token"><span class="learn-space-mark">&middot;</span>is</code> reads with the prediction after replacing the country’s state. The attention weights describe a read. The replacement tests how changing one state affects the output.</p>
+      <p>Keep the query fixed at <strong>is</strong>. Switch measures to compare how much attention each position gets with the size of the vector it contributes to this block’s attention output. The orange row shows a separate experiment that replaces the country’s state.</p>
     </div>
     <figure class="learn-figure" id="learn-fig5">
       <div id="learn-fig5-body"></div>
-      <details class="learn-try"><summary>Try this <span>· Which token gets the most weight? Is it the one whose state decides the answer?</span></summary>
+      <details class="learn-try"><summary>Try this <span>· At Block 20, compare The and France. Which gets more attention? Which contributes the larger vector?</span></summary>
         <p id="learn-fig5-answer"></p></details>
     </figure>
     <div class="learn-prose">
@@ -325,7 +325,8 @@
                 <a class="demo-learn-link" href="?tab=learn&amp;section=s6">How to read this: section 6, activation patching →</a>
             </div>
             <div class="demo-content">
-                <p id="patch-empty" class="empty-state">Enter a source and a target prompt and press Tokenize. Then pick the tokens to patch and press Run.</p>
+                <p id="patch-empty" class="empty-state">Enter both prompts, then click Tokenize.</p>
+                <p id="patch-instructions" class="inactive">Choose one token in each prompt. Each run copies the source token’s hidden state to the target position after one block. Click Run to compare final predictions.</p>
                 <div id="patch-prompt-display-box" class="inactive">
                     <div id="patch-source-prompt-display">
                         <span class="prompt-label">Source prompt</span><span class="prompt-tokens"></span>
@@ -337,16 +338,13 @@
                 <div id="patch-status" class="run-status inactive"></div>
                 <div id="patch-results" class="inactive">
                     <div id="patch-summary"></div>
-                    <h3 class="section-title">Patch at each layer: final prediction</h3>
-                    <div class="grid-scroll">
-                        <table class="grid" id="patch-sweep-grid"></table>
-                    </div>
+                    <div id="patch-chart"></div>
+                    <div id="patch-readout"></div>
+                    <p id="patch-last"></p>
+                    <p id="patch-hint">Select a block on the chart to see the logit lens for that run.</p>
                     <div id="patch-detail" class="inactive">
                         <h3 class="section-title" id="patch-detail-title"></h3>
-                        <label class="checkbox-label">
-                            <input type="checkbox" id="patch-arcs-toggle" checked>
-                            Show information read from the patched token (arc thickness = share of information moved by attention). Click a cell to see where its information comes from.
-                        </label>
+                        <p>The orange outline marks the replaced state. Each cell shows the top next-token prediction. Its color shows that prediction’s probability.</p>
                         <div class="patch-detail-row">
                             <div class="grid-scroll">
                                 <table class="grid" id="patch-detail-grid"></table>
@@ -365,32 +363,36 @@
         <div id="attention-content" class="content-pane inactive">
             <div class="demo-info">
                 <h2 class="demo-title">Attention</h2>
-                <p class="demo-intro">How much does the final token, the one that predicts the next word, read from each token in each layer? Darker = more.</p>
+                <p class="demo-intro">Choose a query token and compare the positions it attends to across blocks.</p>
                 <form id="attention-form" class="demo-form">
                     <label for="attention-prompt">Prompt</label>
                     <input type="text" id="attention-prompt" maxlength="500" placeholder="e.g. The capital of France is" value="The capital of France is" required>
                     <label for="attention-measure">Measure</label>
-                    <select id="attention-measure">
-                        <option value="attention_flow" selected>Information read (attention × what the token passes on)</option>
-                        <option value="attention_weights">Attention weight (average of heads)</option>
-                    </select>
+                    <select id="attention-measure"></select>
+                    <p id="attention-definition" class="demo-help"></p>
                     <div class="form-buttons">
                         <button type="submit" id="attention-run" class="btn-primary">Run</button>
                         <button type="button" id="attention-clear" class="btn-secondary" disabled>Clear arcs</button>
                     </div>
                 </form>
-                <p class="demo-help">Click a cell to draw arcs from every token that token reads in that layer (thicker = more). Click it again to remove its arcs. Compare the two measures on the first token: it gets a lot of weight but passes on little.</p>
+                <p class="demo-help">Click any unmasked cell to toggle the selected query’s incoming arcs for that block. Thicker arcs mean larger percentages. Shares below 2% are omitted from the arcs.</p>
                 <a class="demo-learn-link" href="?tab=learn&amp;section=s5">How to read this: section 5, attention weights →</a>
             </div>
             <div class="demo-content">
                 <p id="attention-empty" class="empty-state">Enter a prompt and press Run.</p>
                 <div id="attention-results" class="inactive">
-                    <div class="grid-scroll">
-                        <table class="grid" id="attention-grid"></table>
-                    </div>
-                    <div class="colorbar-box">
-                        <div id="attention-colorbar-label"></div>
-                        <div class="colorbar" id="attention-colorbar"></div>
+                    <strong id="attention-title"></strong>
+                    <p>Select a token to see how it attends to itself and earlier tokens across blocks.</p>
+                    <div id="attention-query" role="group" aria-label="Query token"></div>
+                    <p>Future tokens are masked because the selected token cannot attend to them.</p>
+                    <div class="attention-row">
+                        <div class="grid-scroll">
+                            <table class="grid" id="attention-grid"></table>
+                        </div>
+                        <div class="colorbar-box">
+                            <div id="attention-colorbar-label"></div>
+                            <div class="colorbar" id="attention-colorbar"></div>
+                        </div>
                     </div>
                 </div>
             </div>

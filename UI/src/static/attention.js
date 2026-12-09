@@ -1,87 +1,71 @@
-// Attention page (tab 3): where each token reads from, in every layer.
-// Calls POST /api/attention (backend operation "attention_flow"), which returns two
-// measures for every layer, query and earlier key:
-//   attention_flow     share of information read (attention x size of what is passed on)
-//   attention_weights  attention weight averaged over heads
-// Grid: tokens x layers, like the walkthrough's section 5. Each cell is how much the
-// FINAL token reads from that token in that layer (color = that weight).
-// Click cells to draw arcs from everything that token reads; click again to remove them.
-import { MODEL_NAME, escape_token, prob_color, build_colorbar, fmt_pct, size_cells,
+// The API returns both measures as [block][query][key], truncated after the query.
+import { MEASURES, percent } from "./measures.js";
+import { MODEL_NAME, escape_token, prob_color, build_colorbar, size_cells,
          timed_post, on_model_change, draw_arcs } from "./index.js";
 
 var prompt_input, measure_input, run_button, clear_button, grid, grid_scroll;
 
 var attention_data = null;     // last response, or null
-var selected = new Map();      // "layer:pos" -> {layer, pos}: cells whose arcs are drawn
+let query, query_buttons;
+const selected = new Set();   // blocks with incoming arcs for the current query
 
-const MEASURES = {
-    attention_flow: "share of information the final token reads",
-    attention_weights: "attention weight from the final token (average of heads)",
-};
-
-const tok_span = (text) => `<span class="tok">${escape_token(text)}</span>`;
-const dark = (p) => (p > 0.55 ? " dark" : "");   // light text on the dark end of the scale
-const cell_key = (layer, pos) => `${layer}:${pos}`;
-
-// ---------- Grid ----------
-
-var render_grid = () => {
+function render_grid() {
     const { tokens, n_layers } = attention_data;
     const values = attention_data[measure_input.value];
-    const last = tokens.length - 1;
-    let html = `<thead><tr><th>Token</th>`;
+    const name = MEASURES[measure_input.value].name;
+    const reader = `${tokens[query].text} (position ${query})`;
+    document.getElementById("attention-title").textContent = `Query: ${reader} · ${name}`;
+    for (const button of query_buttons.children) {
+        button.setAttribute("aria-pressed", Number(button.dataset.q) === query);
+    }
+    let html = "<thead><tr><th>Token ↓ / Block →</th>";
     for (let l = 0; l < n_layers; l++) html += `<th>${l}</th>`;
-    html += `</tr></thead><tbody>`;
+    html += "</tr></thead><tbody>";
     tokens.forEach((tok, k) => {
-        // The final token's own row: it reads from itself too
-        html += `<tr><th${k === last ? ' class="reader-row"' : ""}>${tok_span(tok.text)}</th>`;
+        html += `<tr><th${k === query ? ' class="reader-row"' : ""}>${k} · <span class="tok">${escape_token(tok.text)}</span>${k === query ? " (self)" : ""}</th>`;
         for (let l = 0; l < n_layers; l++) {
-            const w = values[l][last][k];
-            const title = `Layer ${l}: the final token "${tokens[last].text}" reads ${fmt_pct(w)} from "${tok.text}"`
-                + `${k === last ? " (itself)" : ""}
-Click to show everything "${tok.text}" reads in this layer`;
-            const sel = selected.has(cell_key(l, k)) ? " arc-source" : "";
-            html += `<td class="${sel}" data-l="${l}" data-p="${k}" style="background:${prob_color(w)}" title="${escape_attr(title)}">`
-                + `<div class="cell${dark(w)}">${fmt_pct(w)}</div></td>`;
+            if (k > query) {
+                html += '<td class="masked"><div class="cell">Masked</div></td>';
+                continue;
+            }
+            const w = values[l][query][k];
+            const title = `Block ${l} · Query: ${reader} · ${name} for "${tok.text}" (position ${k}${k === query ? ", self" : ""}): ${percent(w)}`;
+            const active = selected.has(l) && k === query ? "arc-source" : "";
+            html += `<td class="${active}" data-l="${l}" data-p="${k}" style="background:${prob_color(w)}" title="${escape_attr(title)}">
+                <div class="cell${w > 0.55 ? " dark" : ""}">${percent(w)}</div></td>`;
         }
-        html += `</tr>`;
+        html += "</tr>";
     });
-    grid.innerHTML = html + `</tbody>`;
+    grid.innerHTML = html + "</tbody>";
     size_cells(grid);
-    document.getElementById("attention-colorbar-label").textContent = MEASURES[measure_input.value];
+    document.getElementById("attention-colorbar-label").textContent = name + " · " + reader;
     build_colorbar(document.getElementById("attention-colorbar"));
     draw_attention_arcs();
-};
+}
 
-const escape_attr = (s) => String(s).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+const escape_attr = s => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 
-// ---------- Arcs from the selected cells (geometry: draw_arcs in index.js) ----------
-
-var draw_attention_arcs = () => {
-    if (!attention_data) return grid_scroll.querySelector("svg.attn-arcs")?.remove();
+function draw_attention_arcs() {
+    if (!attention_data) return;
     const values = attention_data[measure_input.value];
     const arcs = [];
-    for (const { layer, pos } of selected.values()) {
-        values[layer][pos].forEach((weight, key) => arcs.push({ block: layer, key, query: pos, weight, cls: "arc-selected" }));
+    for (const block of selected) {
+        values[block][query].forEach((weight, key) => arcs.push({ block, key, query, weight, cls: "arc-selected" }));
     }
     draw_arcs(grid_scroll, grid, arcs);
     clear_button.disabled = selected.size === 0;
-};
+}
 
-// Click a cell to add its arcs; click it again to remove them
-var toggle_cell = (td) => {
-    const key = cell_key(+td.dataset.l, +td.dataset.p);
-    if (selected.has(key)) selected.delete(key);
-    else selected.set(key, { layer: +td.dataset.l, pos: +td.dataset.p });
-    td.classList.toggle("arc-source", selected.has(key));
-    draw_attention_arcs();
-};
-
-var clear_selection = () => {
+function clear_selection() {
     selected.clear();
-    for (const td of grid.querySelectorAll("td.arc-source")) td.classList.remove("arc-source");
+    grid.querySelectorAll(".arc-source").forEach(td => td.classList.remove("arc-source"));
     draw_attention_arcs();
-};
+}
+
+function update_measure() {
+    document.getElementById("attention-definition").textContent = MEASURES[measure_input.value].description;
+    if (attention_data) render_grid();
+}
 
 // ---------- Running the model ----------
 
@@ -98,7 +82,11 @@ export const run_attention = (prompt, throw_errors = false) => {
     run_button.textContent = "Running…";
 
     return timed_post("/api/attention", { prompt, model: MODEL_NAME }, "attention", (data) => {
+        if (controller.signal.aborted) return;
         attention_data = data;
+        query = data.tokens.length - 1;
+        query_buttons.innerHTML = data.tokens.map((t, i) =>
+            `<button type="button" data-q="${i}">${i} · ${escape_token(t.text)}</button>`).join("");
         selected.clear();                          // positions refer to the old prompt
         document.getElementById("attention-results").classList.remove("inactive");
         document.getElementById("attention-empty").classList.add("inactive");
@@ -128,6 +116,9 @@ export const open_attention_link = async (params) => {
 
 // A new model tokenizes differently and has a different depth: start over
 var reset_for_model = () => {
+    attention_controller?.abort();
+    query_buttons.replaceChildren();
+    clear_button.disabled = true;
     attention_data = null;
     selected.clear();
     grid.innerHTML = "";
@@ -145,6 +136,17 @@ export const init_attention = () => {
     clear_button = document.getElementById("attention-clear");
     grid = document.getElementById("attention-grid");
     grid_scroll = grid.closest(".grid-scroll");
+    query_buttons = document.getElementById("attention-query");
+    for (const [key, m] of Object.entries(MEASURES)) measure_input.add(new Option(m.name, key));
+    update_measure();
+    prompt_input.addEventListener("input", reset_for_model);
+    query_buttons.addEventListener("click", e => {
+        const button = e.target.closest("button");
+        if (!button) return;
+        query = Number(button.dataset.q);
+        selected.clear();
+        render_grid();
+    });
 
     document.getElementById("attention-form").addEventListener("submit", (e) => {
         e.preventDefault();
@@ -152,11 +154,16 @@ export const init_attention = () => {
     });
     grid.addEventListener("click", (e) => {
         const td = e.target.closest("td[data-l]");
-        if (td) toggle_cell(td);
+        if (!td) return;
+        const l = Number(td.dataset.l);
+        if (selected.has(l)) selected.delete(l);
+        else selected.add(l);
+        grid.tBodies[0].rows[query].cells[l+1].classList.toggle("arc-source", selected.has(l));
+        draw_attention_arcs();
     });
     clear_button.addEventListener("click", clear_selection);
     // Another measure: new colors and arcs
-    measure_input.addEventListener("change", () => attention_data && render_grid());
+    measure_input.addEventListener("change", update_measure);
     // Cells move when the grid resizes or the tab is first shown
     new ResizeObserver(draw_attention_arcs).observe(grid);
     on_model_change(reset_for_model);

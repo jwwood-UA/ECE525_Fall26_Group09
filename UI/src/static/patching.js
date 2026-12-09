@@ -1,20 +1,18 @@
+import { percent } from "./measures.js";
 // Activation patching page (tab 2). Calls POST /api/patching
 // (operation "prepare" for tokens, then "patch" with source/target positions).
-import { MODEL_NAME, MODEL_DATA, escape_token, prob_color, build_colorbar, fmt_pct, size_cells,
-         timed_post, on_model_change, draw_arcs } from "./index.js";
-
-
+import { MODEL_NAME, MODEL_DATA, escape_token, prob_color, build_colorbar, fmt_pct,
+         timed_post, on_model_change } from "./index.js";
 
 var source_prompt_input, target_prompt_input;
 var source_position_input, target_position_input;
 var layer_input, patch_prepare_button, patch_button;
 var prompt_display_box, source_prompt_display, target_prompt_display;
-var arcs_toggle;
+let controller;
 
-var prepare_data = null;  // filled by prepare_patching() and used by run_patching()
+var prepare_data = null;  // filled by prepare_patching() and used by the prompt display
 var sweep_data = null;    // all-layer sweep (operation "patch")
 var sweep_key = null;     // the request the sweep belongs to: reused while it still matches
-var detail_data = null;   // one layer's internals (operation "patch_detail"), or null
 
 // ---------- Prompt display (one line per prompt, above the grid) ----------
 
@@ -71,25 +69,17 @@ var set_prompt_display = () => {
     target_prompt_display.innerHTML =
         prompt_line_html("Target Prompt:", prepare_data.target.tokens, target_position);
     draw_patch_arrow();
+    const chosen = source_prompt_display.querySelector(".patch-position");
+    prompt_display_box.scrollLeft = chosen.offsetLeft - prompt_display_box.clientWidth / 2;
 }
 
 var fill_position_inputs = () => {
     if (!prepare_data) return;
-    source_position_input.innerHTML = "";
-    target_position_input.innerHTML = "";
-    for (const tok of prepare_data.source.tokens){
-        const i = tok.position;
-        const opt = document.createElement("option");
-        opt.value = i;
-        opt.innerHTML = escape_token(tok.text);
-        source_position_input.appendChild(opt);
-    }
-    for (const tok of prepare_data.target.tokens){
-        const i = tok.position;
-        const opt = document.createElement("option");
-        opt.value = i;
-        opt.innerHTML = escape_token(tok.text);
-        target_position_input.appendChild(opt);
+    for (const [select, side] of [[source_position_input, prepare_data.source], [target_position_input, prepare_data.target]]) {
+        select.replaceChildren();
+        for (const { position, text } of side.tokens) {
+            select.add(new Option(position + " · " + text.replaceAll(" ", "␣"), position));
+        }
     }
     // Preselect the first token where the prompts differ, in both dropdowns
     const src = prepare_data.source.tokens, tgt = prepare_data.target.tokens;
@@ -104,269 +94,224 @@ var fill_position_inputs = () => {
 // Both requests return {data, timing} on success, or null after reporting the error.
 // throw_errors=true (the latency benchmark) rethrows instead of showing an alert.
 var report_error = (what, error, throw_errors) => {
+    if (error.name === "AbortError") return null;
     if (throw_errors) throw error;
     console.error(`Error ${what}:`, error);
     alert(`Error ${what}: ${error.message}`);
     return null;
 };
 
-export const prepare_patching = (throw_errors = false) =>
-    timed_post("/api/patching", {
-        operation: "prepare",
+// One active operation. A new choice invalidates any pending response.
+const post = (operation, body, render) => {
+    controller?.abort();
+    controller = new AbortController();
+    const { signal } = controller;
+    return timed_post("/api/patching", { ...body, operation }, operation, data => {
+        if (!signal.aborted) render(data);
+    }, { signal }).then(result => signal.aborted ? null : result);
+};
+
+export const prepare_patching = (throw_errors = false) => {
+    reset_for_model();
+    return post("prepare", {
         model: MODEL_NAME,
         source_prompt: source_prompt_input.value,
         target_prompt: target_prompt_input.value,
-    }, "prepare", (data) => {
+    }, data => {
         prepare_data = data;
-        console.log("Patching prepare response:", data);
         fill_position_inputs();
-        source_position_input.disabled = false;
-        target_position_input.disabled = false;
-        patch_button.disabled = false;
-        layer_input.disabled = false;
+        source_position_input.disabled = target_position_input.disabled = patch_button.disabled = false;
         prompt_display_box.classList.remove("inactive");
         document.getElementById("patch-empty").classList.add("inactive");
+        document.getElementById("patch-instructions").classList.remove("inactive");
         set_prompt_display();
-    })
-    .catch(error => report_error("preparing patching", error, throw_errors));
+    }).catch(error => report_error("preparing patching", error, throw_errors));
+};
 
-// Prompts, positions and model of the current form: identifies a sweep
-var current_request = () => ({
+const current_request = () => ({
     model: MODEL_NAME,
     source_prompt: source_prompt_input.value,
     target_prompt: target_prompt_input.value,
-    source_position: parseInt(source_position_input.value),
-    target_position: parseInt(target_position_input.value),
+    source_position: Number(source_position_input.value),
+    target_position: Number(target_position_input.value),
 });
 
-// Running state: Qwen requests take seconds, so say what is being computed
-var set_running = (message) => {
+const set_running = message => {
     const status = document.getElementById("patch-status");
     status.textContent = message || "";
     status.classList.toggle("inactive", !message);
-    patch_button.disabled = Boolean(message);
+    patch_button.disabled = Boolean(message) || !prepare_data;
     patch_button.textContent = message ? "Running…" : "Run";
 };
 
-// The all-layer sweep for the current form. Returns {data, timing}.
 export const request_sweep = () => {
     const req = current_request();
-    return timed_post("/api/patching", { ...req, operation: "patch" }, "patch", (data) => {
+    return post("patch", req, data => {
         sweep_data = data;
         sweep_key = JSON.stringify(req);
-        detail_data = null;
-        console.log("Patching sweep response:", data);
-        render_patch_results();
+        document.getElementById("patch-results").classList.remove("inactive");
+        layer_input.disabled = false;
+        render_summary();
+        render_sweep();
     });
 };
 
-// One layer's internals for the current form. Returns {data, timing}.
-export const request_detail = (layer) =>
-    timed_post("/api/patching", { ...current_request(), operation: "patch_detail", layer },
-               "patch_detail", (data) => {
-        detail_data = data;
-        console.log("Patching detail response:", data);
-        render_sweep();          // highlight the chosen column
-        render_detail();
-    });
+export const request_detail = layer => {
+    layer_input.value = layer;
+    select_block(layer);
+    return post("patch_detail", { ...current_request(), layer }, render_detail);
+};
 
-// Run button / sweep-column click: re-run the sweep only if the prompts, positions or
-// model changed; then fetch the detail if a layer is chosen. Returns the last
-// request's {data, timing}, or null after reporting an error.
-export const run_patching = async (throw_errors = false) => {
-    const layer = parseInt(layer_input.value);
-    let last = null;
+const run_patching = async () => {
+    if (!prepare_data) return;
+    const layer = Number(layer_input.value);
+    const prepared = prepare_data;
     try {
         if (JSON.stringify(current_request()) !== sweep_key) {
-            set_running("Patching each layer…");
-            last = await request_sweep();
+            set_running("Running a separate patch for each block…");
+            if (!await request_sweep()) return;
         }
         if (layer >= 0) {
-            set_running(`Computing the detail for layer ${layer}…`);
-            last = await request_detail(layer);
-        } else if (detail_data) {
-            detail_data = null;
-            render_sweep();
-            render_detail();
+            set_running(`Reading predictions for Block ${layer}…`);
+            await request_detail(layer);
+        } else {
+            controller?.abort();
+            select_block(-1);
         }
-        return last;
     } catch (error) {
-        return report_error("running patching", error, throw_errors);
+        report_error("running patching", error);
     } finally {
-        set_running(null);
+        if (prepared === prepare_data && layer === Number(layer_input.value)) set_running(null);
     }
 };
 
-// ---------- Results ----------
+const tok_span = text => `<span class="tok">${escape_token(text)}</span>`;
+const chart = () => document.getElementById("patch-chart");
 
-const tok_span = (text) => `<span class="tok">${escape_token(text)}</span>`;
-const dark = (p) => (p > 0.55 ? " dark" : "");   // white text on dark backgrounds
-
-// Summary line: what each prompt predicts on its own
-var render_summary = () => {
+function render_summary() {
     const { source, target, answers } = sweep_data;
-    let html = `Source predicts ${tok_span(source.top1.text)} (${fmt_pct(source.top1.probability)})`
-             + ` · Target predicts ${tok_span(target.top1.text)} (${fmt_pct(target.top1.probability)})`;
-    if (answers.same_token) {
-        html += `<div class="patch-warning">Both prompts predict the same token, so patching cannot change the answer. Try prompts with different answers.</div>`;
+    const prediction = side => `${tok_span(side.top1.text)} (${percent(side.top1.probability)})`;
+    document.getElementById("patch-summary").innerHTML =
+        `Source predicts ${prediction(source)} · Target predicts ${prediction(target)}` +
+        (answers.same_token ? '<div class="patch-warning">Both prompts predict the same token. Their probabilities share one line.</div>' : "");
+    document.getElementById("patch-last").textContent = target.position === target.tokens.length - 1
+        ? "At the last block, the copied state goes directly to the output head. This alone cannot locate knowledge."
+        : "At the last block, no later attention can read the replaced position, so the final prediction stays unchanged.";
+}
+
+const answer_keys = () => sweep_data.answers.same_token ? ["expected"] : ["expected", "original"];
+const value = (r, key) => r[key + "_probability"];
+const scores = r => answer_keys().map((key, i) =>
+        `<span class="answer-${i}">${tok_span(sweep_data.answers[key].text)} <b>${percent(value(r, key))}</b></span>`).join(" · ");
+
+function show_block(layer) {
+    const rows = sweep_data.results;
+    const r = rows.find(row => row.block_index === layer) || rows[0];
+    document.getElementById("patch-readout").innerHTML =
+        `<strong>Block ${r.block_index}</strong> · ${scores(r)} · Top prediction ${tok_span(r.top1.text)} (${percent(r.top1.probability)})`;
+}
+
+function render_sweep() {
+    const { baseline, results } = sweep_data;
+    const rows = [...results].sort((a, b) => a.block_index - b.block_index);
+    const series = answer_keys();
+    const peak = Math.max(...[baseline, ...rows].flatMap(r => series.map(key => value(r, key))));
+    const max = Math.max(0.01, Math.ceil(peak * 20) / 20);
+    const left = 58, width = 798, bottom = 185, height = 165;
+    const step = width / Math.max(1, rows.at(-1).block_index - rows[0].block_index);
+    const x = r => left + (r.block_index - rows[0].block_index) * step;
+    const y = p => bottom - height * p / max;
+    let svg = '<svg viewBox="0 0 890 234" aria-label="Final next-token probability by patched block">';
+    for (let i = 0; i <= 4; i++) {
+        const v = max * i / 4;
+        svg += `<line x1="${left}" x2="${left + width}" y1="${y(v)}" y2="${y(v)}" stroke="var(--grid)"/>
+            <text x="49" y="${y(v)+4}" text-anchor="end">${+(v*100).toFixed(2)}%</text>`;
     }
-    document.getElementById("patch-summary").innerHTML = html;
-};
-
-// Sweep grid: one column per patched layer (plus the unpatched run), three rows:
-// the final top-1 token, p(source answer), p(target answer). Click a column for detail.
-var render_sweep = () => {
-    const { answers, baseline, results, n_layers } = sweep_data;
-    const layer = detail_data ? detail_data.layer : null;
-    // The last block is left out: nothing reads its output except the final prediction
-    // at the last position, so patching it changes nothing elsewhere and only copies
-    // the source's answer at the last position
-    const columns = [{ label: "none", entry: baseline, layer: null }]
-        .concat(results.filter(r => r.block_index < n_layers - 1)
-                       .map(r => ({ label: r.block_index, entry: r, layer: r.block_index })));
-    const col_attrs = (c) => {
-        if (c.layer === null) return "";
-        const sel = c.layer === layer ? " detail-col" : "";
-        return ` data-layer="${c.layer}" class="sweep-col${sel}" title="Click to show the detail for layer ${c.layer}"`;
-    };
-
-    let html = `<thead><tr><th>Patched layer</th>`;
-    for (const c of columns) html += `<th${col_attrs(c)}>${c.label}</th>`;
-    html += `</tr></thead><tbody>`;
-
-    const row = (header, value) => {
-        html += `<tr><th>${header}</th>`;
-        for (const c of columns) {
-            const [p, text] = value(c.entry);
-            html += `<td${col_attrs(c)} style="background:${prob_color(p)}"><div class="cell${dark(p)}">${text}</div></td>`;
-        }
-        html += `</tr>`;
-    };
-    row("Prediction", e => [e.top1.probability,
-        `<span class="top-pred tok">${escape_token(e.top1.text)}</span><span>${fmt_pct(e.top1.probability)}</span>`]);
-    row(`p(${tok_span(answers.expected.text)}) <span class="row-note">source</span>`,
-        e => [e.expected_probability, fmt_pct(e.expected_probability)]);
-    row(`p(${tok_span(answers.original.text)}) <span class="row-note">target</span>`,
-        e => [e.original_probability, fmt_pct(e.original_probability)]);
-    html += `</tbody>`;
-
-    const grid = document.getElementById("patch-sweep-grid");
-    grid.innerHTML = html;
-    size_cells(grid);
-};
-
-// Detail grid (only when a layer was chosen): logit lens of the PATCHED run,
-// tokens x layers like tab 1. Color = p(source answer) at that point.
-// Cells the patch cannot reach (earlier layers, earlier tokens) are faded:
-// their residual is identical to the clean run (divergence exactly 0).
-var render_detail = () => {
-    const detail_box = document.getElementById("patch-detail");
-    if (!detail_data) {
-        detail_box.classList.add("inactive");
-        return;
-    }
-    detail_box.classList.remove("inactive");
-    const { layer, lens, token_text, divergence } = detail_data;
-    const { answers, target, n_layers } = sweep_data;   // the detail is always for the current sweep
-    document.getElementById("patch-detail-title").innerHTML =
-        `Inside the run patched at layer ${layer}: logit lens of every token`;
-
-    if (selected_cell && selected_cell.pos >= target.tokens.length) selected_cell = null;
-    let html = `<thead><tr><th>Token</th>`;
-    for (let l = 0; l < n_layers; l++) html += `<th${l === layer ? ' class="detail-col"' : ""}>${l}</th>`;
-    html += `</tr></thead><tbody>`;
-    target.tokens.forEach((tok, pos) => {
-        html += `<tr><th>${tok_span(tok.text)}</th>`;
-        for (let l = 0; l < n_layers; l++) {
-            // lens[run] holds parallel [layer][position] arrays; token_text maps ids to text
-            const cell = { id: lens.patched.token_id[l][pos], p_top: lens.patched.probability[l][pos] };
-            const clean = { id: lens.clean.token_id[l][pos], p_top: lens.clean.probability[l][pos],
-                            p: lens.clean.expected_probability[l][pos] };
-            cell.text = token_text[cell.id];
-            clean.text = token_text[clean.id];
-            const p = lens.patched.expected_probability[l][pos];
-            const changed = divergence[l][pos] > 0;
-            const classes = [changed ? "" : "unaffected",
-                             l === layer && pos === target.position ? "patch-site" : ""].join(" ");
-            const title = `Layer ${l}, after "${tok.text}"\n`
-                + `patched top-1: "${cell.text}" (${fmt_pct(cell.p_top)})\n`
-                + `clean top-1: "${clean.text}" (${fmt_pct(clean.p_top)})\n`
-                + `p("${answers.expected.text}"): ${fmt_pct(p)} (clean ${fmt_pct(clean.p)})\n`
-                + `change in residual: ${(divergence[l][pos] * 100).toFixed(1)}%`;
-            const sel = selected_cell && selected_cell.layer === l && selected_cell.pos === pos ? " arc-source" : "";
-            html += `<td class="${classes}${sel}" data-l="${l}" data-p="${pos}" style="background:${prob_color(p)}" title="${escape_attr(title)}">`;
-            html += `<div class="cell${dark(p)}"><span class="top-pred tok">${escape_token(cell.text)}</span>`;
-            if (cell.id !== clean.id) {
-                html += `<span class="was-banner">was ${tok_span(clean.text)}</span>`;
-            }
-            html += `</div></td>`;
-        }
-        html += `</tr>`;
+    series.forEach((key, i) => {
+        const points = rows.map(r => `${x(r)},${y(value(r, key))}`).join(" ");
+        svg += `<g fill="var(--s${i+1})"><polyline points="${points}" fill="none" stroke="var(--s${i+1})" stroke-width="2.5"/>`;
+        for (const r of rows) svg += `<circle cx="${x(r)}" cy="${y(value(r,key))}" r="3.5"/>`;
+        svg += "</g>";
     });
-    html += `</tbody>`;
+    for (const r of rows) {
+        svg += `<text x="${x(r)}" y="204" text-anchor="middle">${r.block_index}</text>
+            <rect data-layer="${r.block_index}" x="${x(r)-step/2}" width="${step}" y="6" height="203" rx="4"/>`;
+    }
+    chart().innerHTML = `<div class="patch-axis"><strong>Final next-token probability</strong>
+        <span>Unpatched target · ${scores(baseline)}</span></div>
+        ${svg}<text x="457" y="228" text-anchor="middle">Patched block</text></svg>`;
+    chart().querySelectorAll("[data-layer]").forEach(hit => {
+        hit.onpointerenter = () => show_block(Number(hit.dataset.layer));
+        hit.onclick = () => {
+            layer_input.value = hit.dataset.layer;
+            run_patching();
+        };
+    });
+    chart().onpointerleave = () => show_block(Number(layer_input.value));
+    show_block(Number(layer_input.value));
+}
 
+function select_block(layer) {
+    document.getElementById("patch-detail").classList.add("inactive");
+    document.getElementById("patch-hint").classList.remove("inactive");
+    for (const hit of chart().querySelectorAll("[data-layer]")) {
+        hit.classList.toggle("chosen", Number(hit.dataset.layer) === layer);
+    }
+    show_block(layer);
+    const hit = chart().querySelector(".chosen");
+    if (hit && chart().scrollWidth > chart().clientWidth) {
+        const offset = hit.getBoundingClientRect().left - chart().getBoundingClientRect().left;
+        chart().scrollLeft += offset - chart().clientWidth / 2;
+    }
+}
+
+function render_detail(data) {
+    const { layer, lens, token_text } = data;
+    const { target, source, n_layers } = sweep_data;
+    const location = side => `${tok_span(side.tokens[side.position].text)} (position ${side.position})`;
+    document.getElementById("patch-detail-title").innerHTML =
+        `Logit lens · Patched after Block ${layer} at ${location(target)} using the state from ${location(source)}.`;
+    document.getElementById("patch-hint").classList.add("inactive");
+    document.getElementById("patch-detail").classList.remove("inactive");
     const grid = document.getElementById("patch-detail-grid");
-    grid.innerHTML = html;
-    size_cells(grid);
-    document.getElementById("patch-colorbar-label").innerHTML = `p(${tok_span(answers.expected.text)})`;
-    build_colorbar(document.getElementById("patch-colorbar"));
-    draw_attention_arcs();
-};
-
-// ---------- Attention arcs on the detail grid ----------
-
-var selected_cell = null;      // {layer, pos} clicked in the detail grid, or null
-
-// Weight = attention FLOW in the patched run: the share of information the query
-// actually reads from that key (attention x size of what the key passes on, summed
-// over heads). Raw attention would overstate "sink" tokens like the first one.
-// Geometry and drawing: draw_arcs in index.js.
-//   orange: every later token attending TO the patched token (checkbox)
-//   blue:   everything the selected cell attends to, i.e. where its input comes from
-var draw_attention_arcs = () => {
-    const scroll = document.querySelector("#patch-detail .grid-scroll");
-    const grid = document.getElementById("patch-detail-grid");
-    if (!detail_data) return scroll.querySelector("svg.attn-arcs")?.remove();
-    const { attention_flow: flow, layer } = detail_data;
-    const arcs = [];
-    if (arcs_toggle.checked) {
-        // Blocks after the patch, later tokens reading from the patched token
-        const { target, n_layers } = sweep_data;
-        const p = target.position;
-        for (let b = layer + 1; b < n_layers; b++) {
-            for (let q = p + 1; q < target.tokens.length; q++) {
-                arcs.push({ block: b, key: p, query: q, weight: flow[b][q][p], cls: "arc-patched" });
-            }
+    let html = "<thead><tr><th>Token</th>";
+    for (let l = 0; l < n_layers; l++) html += `<th>${l}</th>`;
+    html += "</tr></thead><tbody>";
+    target.tokens.forEach((tok, pos) => {
+        html += `<tr><th>${pos} · ${tok_span(tok.text)}</th>`;
+        for (let l = 0; l < n_layers; l++) {
+            const text = token_text[lens.patched.token_id[l][pos]];
+            const p = lens.patched.probability[l][pos];
+            const site = l === layer && pos === target.position ? "patch-site" : "";
+            html += `<td class="${site}" data-l="${l}" data-p="${pos}" style="background:${prob_color(p)}">
+                <div class="cell${p > 0.55 ? " dark" : ""}">${tok_span(text)}</div></td>`;
         }
+        html += "</tr>";
+    });
+    grid.innerHTML = html + "</tbody>";
+    for (const cell of grid.querySelectorAll("td")) {
+        const { l, p } = cell.dataset;
+        cell.title = `Block ${l} · position ${p} → "${token_text[lens.patched.token_id[l][p]]}" (${fmt_pct(lens.patched.probability[l][p])})`;
     }
-    if (selected_cell) {
-        const { layer: b, pos: q } = selected_cell;
-        flow[b][q].forEach((weight, k) => arcs.push({ block: b, key: k, query: q, weight, cls: "arc-selected" }));
-    }
-    draw_arcs(scroll, grid, arcs);
-};
+    document.getElementById("patch-colorbar-label").textContent = "Top prediction probability";
+    build_colorbar(document.getElementById("patch-colorbar"));
+    const site = grid.querySelector(".patch-site");
+    const rowLabel = site.parentElement.cells[0].offsetWidth;
+    grid.parentElement.scrollLeft = site.offsetLeft - Math.max(rowLabel, grid.parentElement.clientWidth / 3);
+}
 
-// Click a detail cell to show where its information comes from; click again to clear
-var select_detail_cell = (td) => {
-    const grid = document.getElementById("patch-detail-grid");
-    grid.querySelector("td.arc-source")?.classList.remove("arc-source");
-    const cell = td ? { layer: +td.dataset.l, pos: +td.dataset.p } : null;
-    const same = selected_cell && cell && selected_cell.layer === cell.layer && selected_cell.pos === cell.pos;
-    selected_cell = same ? null : cell;
-    if (selected_cell) td.classList.add("arc-source");
-    draw_attention_arcs();
-};
-
-const escape_attr = (s) => String(s).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
-
-var render_patch_results = () => {
-    if (!sweep_data) return;
-    document.getElementById("patch-results").classList.remove("inactive");
-    render_summary();
-    render_sweep();
-    render_detail();
-};
-
+function clear_results() {
+    controller?.abort();
+    sweep_data = sweep_key = null;
+    layer_input.value = -1;
+    layer_input.disabled = true;
+    chart().onpointerleave = null;
+    chart().replaceChildren();
+    document.getElementById("patch-detail-grid").replaceChildren();
+    document.getElementById("patch-results").classList.add("inactive");
+    document.getElementById("patch-detail").classList.add("inactive");
+    set_running(null);
+}
 // ---------- Setup (called from index.js on DOMContentLoaded) ----------
 export const init_patching = () => {
     source_prompt_input = document.getElementById("patch-source-prompt");
@@ -380,54 +325,28 @@ export const init_patching = () => {
     target_prompt_display = document.getElementById("patch-target-prompt-display");
     layer_input = document.getElementById("patch-layer-input");
 
-    source_prompt_input.addEventListener("input", () => {
-        source_position_input.innerHTML = "";
-        patch_button.disabled = true;
-        source_position_input.disabled = true;
-        target_position_input.disabled = true;
-        layer_input.disabled = true;
-    });
-    target_prompt_input.addEventListener("input", () => {
-        target_position_input.innerHTML = "";
-        patch_button.disabled = true;
-        source_position_input.disabled = true;
-        target_position_input.disabled = true;
-        layer_input.disabled = true;
-    });
+    layer_input.addEventListener("change", run_patching);
+    for (const input of [source_prompt_input, target_prompt_input]) input.addEventListener("input", reset_for_model);
+    for (const select of [source_position_input, target_position_input]) {
+        select.addEventListener("change", () => {
+            clear_results();
+            set_prompt_display();
+        });
+    }
 
     patch_prepare_button.addEventListener("click", (e) => {
         e.preventDefault();
-        if (!source_prompt_input.value || !target_prompt_input.value) {
+        if (!source_prompt_input.value.trim() || !target_prompt_input.value.trim()) {
             alert("Please enter both source and target prompts.");
             return;
         }
         prepare_patching();
     });
-    patch_button.addEventListener("click", (e) => {
+    document.getElementById("patching-form").addEventListener("submit", (e) => {
         e.preventDefault();
         run_patching();
     });
 
-    // Attention arcs: toggle, and redraw when cell sizes change or the tab is shown
-    arcs_toggle = document.getElementById("patch-arcs-toggle");
-    arcs_toggle.addEventListener("change", draw_attention_arcs);
-    document.getElementById("patch-detail-grid").addEventListener("click", (e) => {
-        const td = e.target.closest("td[data-l]");
-        if (td) select_detail_cell(td);
-    });
-    new ResizeObserver(draw_attention_arcs).observe(document.getElementById("patch-detail-grid"));
-
-    // Click a sweep column to see that layer's detail
-    document.getElementById("patch-sweep-grid").addEventListener("click", (e) => {
-        const col = e.target.closest("[data-layer]");
-        if (!col || !sweep_data || patch_button.textContent !== "Run") return;   // ignore while running
-        layer_input.value = col.dataset.layer;
-        run_patching();
-    });
-
-    // Re-center the prompt lines on the chosen tokens
-    source_position_input.addEventListener("change", set_prompt_display);
-    target_position_input.addEventListener("change", set_prompt_display);
     // Token positions move when the box resizes or the tab is first shown
     new ResizeObserver(draw_patch_arrow).observe(prompt_display_box);
 
@@ -458,9 +377,7 @@ export const open_patching_link = async (params) => {
 // Layer dropdown: "None" (-1) plus one entry per layer of the current model
 var fill_layer_options = () => {
     layer_input.innerHTML = "";
-    // The last layer is left out: patching its output can't change the prediction
-    // (except trivially at the last token); the sweep grid leaves it out too
-    for (let i = -1; i < MODEL_DATA[MODEL_NAME].num_layers - 1; i++) {
+    for (let i = -1; i < MODEL_DATA[MODEL_NAME].num_layers; i++) {
         const opt = document.createElement("option");
         opt.value = i;
         opt.innerHTML = i === -1 ? "None" : `${i}`;
@@ -472,13 +389,13 @@ var fill_layer_options = () => {
 // A new model tokenizes differently and has a different depth: start over from "prepare"
 var reset_for_model = () => {
     prepare_data = null;
-    sweep_data = sweep_key = detail_data = null;
-    selected_cell = null;
+    clear_results();
+    document.getElementById("patch-instructions").classList.add("inactive");
     fill_layer_options();
     for (const el of [source_position_input, target_position_input]) el.innerHTML = "";
     for (const el of [source_position_input, target_position_input, layer_input, patch_button]) el.disabled = true;
     for (const el of [source_prompt_display, target_prompt_display]) {
-        el.querySelector(".prompt-tokens").innerHTML = "";
+        el.replaceChildren();
     }
     prompt_display_box.querySelector("svg.patch-arrow")?.remove();
     prompt_display_box.classList.add("inactive");

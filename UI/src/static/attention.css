@@ -1,13 +1,23 @@
-/* Attention page (tab 3): grid of where each token reads from, with arcs for the
-   selected cells. Grid, color bar, arcs and form come from base.css. */
-
-/* Its grid and color bar sit directly in the results card (a row) */
-#attention-results {
-    display: contents;
+#attention-content .demo-content { min-width: 0; }
+#attention-results { display: flex; flex-direction: column; gap: 10px; min-width: 0; overflow-y: auto; }
+#attention-results p, #attention-definition { margin: 0; font-size: 13px; color: var(--ink2); }
+#attention-measure { font-size: 13px; }
+#attention-query { display: flex; gap: 6px; flex-wrap: wrap; }
+#attention-query button {
+    font: 13px var(--mono);
+    border: 1px solid var(--axis);
+    background: var(--surface);
+    border-radius: 7px;
+    padding: 6px 10px;
+    cursor: pointer;
 }
-
-/* The final token: the row every cell's weight comes from */
-#attention-grid tbody th.reader-row {
+#attention-query button[aria-pressed=true], #attention-grid .reader-row {
     background: var(--tint);
-    box-shadow: inset 3px 0 0 var(--s1);
+    border-color: var(--s1);
+    font-weight: 600;
 }
+#attention-grid .reader-row { box-shadow: inset 3px 0 0 var(--s1); }
+.attention-row { display: flex; gap: 12px; min-height: 230px; }
+#attention-grid td.masked { background: var(--wash); cursor: default; }
+#attention-grid td.masked .cell { color: var(--ink2); }
+#attention-grid td[data-l] { cursor: pointer; }
