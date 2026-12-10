@@ -17,10 +17,16 @@ pinned: false
 short_description: An interactive teaching tool exploring transformers
 ---
 
-# ECE525 Course Project - Group09
+# Inside a Prediction (ECE525 Course Project - Group09)
 
-This project is an interactive teaching tool explaining, through several visualizations and hands-on explorations, 
-how token attention values are formed throughout the transformer and how the model uses them to generate the output.
+Inside a Prediction is an interactive teaching tool that shows how a transformer language model (GPT-2 or Qwen3-0.6B-Base) arrives at its next-token prediction. A guided walkthrough on the home page builds from the model basics to causal experiments, and three live tools let you run the model on your own prompts:
+
+- **Logit lens:** what the model would predict after each block, at every token position, and how the rank of the actual next token changes through the layers.
+- **Activation patching:** copy one token's hidden state from a source prompt into a target prompt after each block, to see where the information that decides the answer is located.
+- **Attention:** how much each token attends to itself and to earlier tokens in every block; click cells to draw arcs showing how information moves between positions.
+
+Public deployment at https://huggingface.co/spaces/jwwood3/Inside_a_Prediction  
+Local setup instructions below
 
 **Team:** Yuqi Peng, Jing Shao, Jackson Wood (University of Arizona)
 
@@ -102,7 +108,9 @@ Open a web browser to `http://localhost:8000`. The home page walkthrough opens f
 
 ### Public deployment
 
-The project is set up as a Hugging Face Space on the free CPU tier, using the configuration block at the top of this README. The Space uses the Gradio SDK only to run `UI/src/app.py` in Python. When the `SPACE_ID` environment variable is set, that file serves the FastAPI app on port 7860; Gradio itself is not used. The Space installs the root `requirements.txt` and downloads both models at their pinned revisions while it builds (`preload_from_hub`).
+The project is set up as a Hugging Face Space using the configuration block at the top of this README. The Space uses the Gradio SDK only to run `UI/src/app.py` in Python. When the `SPACE_ID` environment variable is set, that file serves the FastAPI app on port 7860; Gradio itself is not used. The Space installs the root `requirements.txt` and downloads both models at their pinned revisions while it builds (`preload_from_hub`).
+
+https://huggingface.co/spaces/jwwood3/Inside_a_Prediction
 
 On any other public host, listen on all interfaces and do not use auto-reload:
 
@@ -148,6 +156,6 @@ The visualizations and explanations build on the following work, also cited on t
 
 ## Team Contributions
 
-- **Yuqi Peng:** backend: the request dispatcher and CLI, tokenization, next-token prediction, logit lens, attention weights and residual patching for GPT-2 and Qwen3-0.6B-Base, with the request and response examples and integrated the walkthrough into the app's home page, linking it to the live demos.
+- **Yuqi Peng:** backend: the request dispatcher and CLI, tokenization, next-token prediction, logit lens, attention weights and residual patching for GPT-2 and Qwen3-0.6B-Base, with the request and response examples. Also integrated the walkthrough into the app's home page, linking it to the live demos.
 - **Jing Shao:** the home page walkthrough: the teaching content, figures and interactive explanations that take the user from the model basics to activation patching.
-- **Jackson Wood:** the web app: FastAPI server, the Logit lens, Patching and Attention pages. Added  compute timing and measured latency across the backend versions.
+- **Jackson Wood:** the web app: FastAPI server, the Logit lens, Patching and Attention pages. Added compute timing and measured latency across the backend versions.
