@@ -95,6 +95,12 @@ def _patching(req: PatchRequest):
 app.mount("/", StaticFiles(directory=str(folderPath / "static"), html=True), name="static")
 
 if __name__ == "__main__":
+    import os
     import uvicorn
-    # Local development server (auto-reload). For a public deployment see the README.
-    uvicorn.run("app:app", host="127.0.0.1", port=8000, reload=True, reload_dirs=[str(folderPath.parent.parent)])
+    if os.environ.get("SPACE_ID"):
+        # Hugging Face Space (Gradio SDK, which runs this file): serve the FastAPI app itself
+        # on the port the Space expects, on all interfaces, without auto-reload.
+        uvicorn.run(app, host="0.0.0.0", port=7860)
+    else:
+        # Local development server (auto-reload). For a public deployment see the README.
+        uvicorn.run("app:app", host="127.0.0.1", port=8000, reload=True, reload_dirs=[str(folderPath.parent.parent)])

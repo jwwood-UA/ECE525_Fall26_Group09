@@ -1,3 +1,22 @@
+---
+title: Inside A Prediction
+emoji: 🐠
+colorFrom: blue
+colorTo: blue
+sdk: gradio
+sdk_version: 6.33.0
+python_version: "3.13"
+app_file: UI/src/app.py
+models:
+  - openai-community/gpt2
+  - Qwen/Qwen3-0.6B-Base
+preload_from_hub:
+  - openai-community/gpt2 config.json,generation_config.json,merges.txt,model.safetensors,tokenizer.json,tokenizer_config.json,vocab.json 607a30d783dfa663caf39e06633721c8d4cfcd7e
+  - Qwen/Qwen3-0.6B-Base config.json,generation_config.json,merges.txt,model.safetensors,tokenizer.json,tokenizer_config.json,vocab.json da87bfb608c14b7cf20ba1ce41287e8de496c0cd
+pinned: false
+short_description: An interactive teaching tool exploring transformers
+---
+
 # ECE525 Course Project - Group09
 
 This project is an interactive teaching tool explaining, through several visualizations and hands-on explorations, 
@@ -83,7 +102,9 @@ Open a web browser to `http://localhost:8000`. The home page walkthrough opens f
 
 ### Public deployment
 
-For a public host such as a Hugging Face Space (which expects port 7860), listen on all interfaces and do not use auto-reload:
+The project is set up as a Hugging Face Space on the free CPU tier, using the configuration block at the top of this README. The Space uses the Gradio SDK only to run `UI/src/app.py` in Python. When the `SPACE_ID` environment variable is set, that file serves the FastAPI app on port 7860; Gradio itself is not used. The Space installs the root `requirements.txt` and downloads both models at their pinned revisions while it builds (`preload_from_hub`).
+
+On any other public host, listen on all interfaces and do not use auto-reload:
 
 ```bash
 uvicorn --app-dir UI/src app:app --host 0.0.0.0 --port 7860

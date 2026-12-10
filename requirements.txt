@@ -1,0 +1,7 @@
+# Installed by the Hugging Face Space (it reads only this root file).
+# CPU-only PyTorch wheels: the free Space has no GPU, and these are much smaller.
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch>=2.6,<3
+transformers==4.57.1
+fastapi[standard]
+uvicorn
