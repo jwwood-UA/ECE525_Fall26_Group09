@@ -13,6 +13,10 @@ CHECKPOINTS = {
     "qwen3": ("Qwen/Qwen3-0.6B-Base", "da87bfb608c14b7cf20ba1ce41287e8de496c0cd"),
 }
 
+# Cost grows with prompt length (a patch sweep runs one forward pass per layer, and
+# attention_flow returns [layer][query][key] arrays), so the public demo caps it.
+MAX_INPUT_TOKENS = 128
+
 
 @dataclass(frozen=True)
 class TokenizerResource:
@@ -52,6 +56,8 @@ class ModelEngine:
 
         if not tokens:
             raise ValueError(f"{operation} requires at least one input token")
+        if len(tokens) > MAX_INPUT_TOKENS:
+            raise ValueError(f"prompts are limited to {MAX_INPUT_TOKENS} tokens; this one has {len(tokens)}")
         limit = self.model.config.max_position_embeddings
         length = len(tokens) + max_new_tokens
         if length > limit:
