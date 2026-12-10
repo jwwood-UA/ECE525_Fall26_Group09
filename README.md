@@ -26,6 +26,7 @@ Inside a Prediction is an interactive teaching tool that shows how a transformer
 - **Attention:** how much each token attends to itself and to earlier tokens in every block; click cells to draw arcs showing how information moves between positions.
 
 Public deployment at https://huggingface.co/spaces/jwwood3/Inside_a_Prediction  
+Demo video at https://youtu.be/QWYEXRWx9aI  
 Local setup instructions below
 
 **Team:** Yuqi Peng, Jing Shao, Jackson Wood (University of Arizona)
